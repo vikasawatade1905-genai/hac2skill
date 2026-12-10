@@ -140,9 +140,9 @@ WAREHOUSES = [
 # forces multi-depot split across WH-WFD (partial) + WH-HBL (remaining)
 INVENTORY_STOCK = {
     "WH-YPR": {
-        "drinking_water": (900, 150),
-        "food_packets": (650, 100),
-        "medical_kits": (120, 25),
+        "drinking_water": (700, 150),
+        "food_packets": (420, 100),
+        "medical_kits": (85, 25),
         "emergency_medicines": (180, 30),
         "blankets": (450, 80),
         "fuel": (300, 50),
@@ -156,17 +156,17 @@ INVENTORY_STOCK = {
         "fuel": (120, 30),
     },
     "WH-EC": {
-        "drinking_water": (1100, 150),
-        "food_packets": (700, 100),
-        "medical_kits": (110, 25),
+        "drinking_water": (550, 150),
+        "food_packets": (300, 100),
+        "medical_kits": (55, 25),
         "emergency_medicines": (150, 30),
         "blankets": (380, 60),
         "fuel": (280, 40),
     },
     "WH-HBL": {
-        "drinking_water": (1200, 150),
-        "food_packets": (850, 120),
-        "medical_kits": (140, 25),
+        "drinking_water": (800, 150),
+        "food_packets": (450, 120),
+        "medical_kits": (85, 25),
         "emergency_medicines": (200, 30),
         "blankets": (500, 80),
         "fuel": (350, 50),
