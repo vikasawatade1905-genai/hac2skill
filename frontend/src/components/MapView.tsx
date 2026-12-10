@@ -50,13 +50,13 @@ export function MapView({ state, recentRerouteRouteIds, heightClass = 'h-[430px]
   return (
     <section
       aria-label="Interactive Disaster Response Map"
-      className={`relative rounded-xl border border-slate-800 overflow-hidden bg-[#0b1220] ${heightClass}`}
+      className={`relative rounded-xl border border-[#E8C9B5] overflow-hidden bg-[#FFF5EC] shadow-xs ${heightClass}`}
     >
       {/* City Focus Switcher */}
       <div
         role="group"
         aria-label="Map city focus"
-        className="absolute top-3 left-14 z-[400] bg-slate-950/90 backdrop-blur border border-slate-800 rounded-lg p-1 flex items-center gap-1 shadow-xl"
+        className="absolute top-3 left-14 z-[400] bg-white/95 backdrop-blur border border-[#E8C9B5] rounded-lg p-1 flex items-center gap-1 shadow-md"
       >
         {(['bengaluru', 'hyderabad', 'all'] as const).map((key) => (
           <button
@@ -64,10 +64,10 @@ export function MapView({ state, recentRerouteRouteIds, heightClass = 'h-[430px]
             type="button"
             aria-pressed={cityView === key}
             onClick={() => setCityView(key)}
-            className={`px-2.5 py-1 rounded text-[11px] font-medium cursor-pointer transition ${
+            className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer transition ${
               cityView === key
-                ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/50'
-                : 'text-slate-300 hover:text-slate-100 border border-transparent'
+                ? 'bg-[#C2410C] text-white'
+                : 'text-[#4A352B] hover:bg-[#FFF0E5]'
             }`}
           >
             {CITY_VIEWS[key].label}
@@ -76,37 +76,37 @@ export function MapView({ state, recentRerouteRouteIds, heightClass = 'h-[430px]
       </div>
 
       {/* Layer controls */}
-      <fieldset className="absolute top-3 right-3 z-[400] bg-slate-950/90 backdrop-blur border border-slate-800 rounded-lg p-2.5 text-[11px] space-y-1.5 shadow-xl">
+      <fieldset className="absolute top-3 right-3 z-[400] bg-white/95 backdrop-blur border border-[#E8C9B5] rounded-lg p-2.5 text-[11px] space-y-1.5 shadow-md">
         <legend className="sr-only">Toggle map layers</legend>
-        <div className="font-semibold text-slate-200 flex items-center gap-1.5 pb-1 border-b border-slate-800">
-          <Layers className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
+        <div className="font-bold text-[#2B1D16] flex items-center gap-1.5 pb-1 border-b border-[#F0CFC0]">
+          <Layers className="w-3.5 h-3.5 text-[#C2410C]" aria-hidden="true" />
           Map Layers
         </div>
-        <label className="flex items-center gap-2 cursor-pointer text-slate-200">
-          <input type="checkbox" checked={showFloods} onChange={(e) => setShowFloods(e.target.checked)} className="accent-cyan-400" />
+        <label className="flex items-center gap-2 cursor-pointer text-[#2B1D16]">
+          <input type="checkbox" checked={showFloods} onChange={(e) => setShowFloods(e.target.checked)} className="accent-[#C2410C]" />
           Flood Polygons (Demo)
         </label>
-        <label className="flex items-center gap-2 cursor-pointer text-slate-200">
-          <input type="checkbox" checked={showClosures} onChange={(e) => setShowClosures(e.target.checked)} className="accent-red-400" />
+        <label className="flex items-center gap-2 cursor-pointer text-[#2B1D16]">
+          <input type="checkbox" checked={showClosures} onChange={(e) => setShowClosures(e.target.checked)} className="accent-rose-600" />
           Road Closures (Demo)
         </label>
-        <label className="flex items-center gap-2 cursor-pointer text-slate-200">
-          <input type="checkbox" checked={showShelters} onChange={(e) => setShowShelters(e.target.checked)} className="accent-emerald-400" />
+        <label className="flex items-center gap-2 cursor-pointer text-[#2B1D16]">
+          <input type="checkbox" checked={showShelters} onChange={(e) => setShowShelters(e.target.checked)} className="accent-emerald-600" />
           Zones &amp; Shelters
         </label>
-        <label className="flex items-center gap-2 cursor-pointer text-slate-200">
+        <label className="flex items-center gap-2 cursor-pointer text-[#2B1D16]">
           <input
             type="checkbox"
             checked={showRejectedRoutes}
             onChange={(e) => setShowRejectedRoutes(e.target.checked)}
-            className="accent-slate-400"
+            className="accent-[#5C473D]"
           />
           Rejected Routes (Dashed)
         </label>
       </fieldset>
 
       {/* Legend */}
-      <div className="absolute bottom-3 left-3 z-[400] bg-slate-950/90 backdrop-blur border border-slate-800 rounded-lg px-3 py-2 text-[10px] text-slate-300 flex flex-wrap gap-3 shadow-xl">
+      <div className="absolute bottom-3 left-3 z-[400] bg-white/95 backdrop-blur border border-[#E8C9B5] rounded-lg px-3 py-2 text-[10px] font-medium text-[#2B1D16] flex flex-wrap gap-3 shadow-md">
         <span className="flex items-center gap-1">
           <span className="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block" /> Depot
         </span>

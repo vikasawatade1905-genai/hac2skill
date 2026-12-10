@@ -10,14 +10,14 @@ export function JudgeOverlay({ simulation }: { simulation: SimulationState }) {
   return (
     <section
       aria-label="Judge Mode Simulation Progress"
-      className="border-b border-cyan-500/30 bg-gradient-to-r from-[#0b172a] via-[#0e1d36] to-[#0b172a] px-4 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 shrink-0"
+      className="border-b border-[#F0CFC0] bg-gradient-to-r from-[#FFF0E5] via-[#FFE8D6] to-[#FFF0E5] px-4 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 shrink-0"
     >
       <div className="flex items-center gap-2.5 min-w-0">
-        <span className="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[11px] font-mono flex items-center gap-1 shrink-0">
+        <span className="px-2 py-0.5 rounded-md bg-white border border-[#EAA582] text-[#9A3412] text-[11px] font-mono font-semibold flex items-center gap-1 shrink-0">
           <Sparkles className="w-3 h-3" aria-hidden="true" />
           JUDGE MODE
         </span>
-        <span role="status" aria-live="polite" className="text-xs text-slate-100 truncate">
+        <span role="status" aria-live="polite" className="text-xs font-medium text-[#2B1D16] truncate">
           {simulation.caption}
         </span>
       </div>
@@ -30,23 +30,23 @@ export function JudgeOverlay({ simulation }: { simulation: SimulationState }) {
             <li key={phase} className="flex items-center gap-1.5 shrink-0">
               <div
                 aria-current={isCurrent ? 'step' : undefined}
-                className={`px-2 py-0.5 rounded text-[11px] font-mono flex items-center gap-1 border ${
+                className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold flex items-center gap-1 border ${
                   isDone
-                    ? 'bg-emerald-500/15 text-emerald-200 border-emerald-500/40'
+                    ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
                     : isCurrent
-                    ? 'bg-cyan-500/20 text-cyan-100 border-cyan-400/60'
-                    : 'bg-slate-900 text-slate-300 border-slate-800'
+                    ? 'bg-[#C2410C] text-white border-[#9A3412]'
+                    : 'bg-white text-[#5C473D] border-[#E8C9B5]'
                 }`}
               >
                 {isDone ? (
                   <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                 ) : (
-                  <Circle className={`w-3 h-3 ${isCurrent ? 'fill-cyan-400 text-cyan-400' : ''}`} aria-hidden="true" />
+                  <Circle className={`w-3 h-3 ${isCurrent ? 'fill-white text-white' : ''}`} aria-hidden="true" />
                 )}
                 {phase}
               </div>
               {idx < PHASES.length - 1 && (
-                <span className="text-slate-400 text-xs" aria-hidden="true">
+                <span className="text-[#8C6A5B] text-xs" aria-hidden="true">
                   →
                 </span>
               )}

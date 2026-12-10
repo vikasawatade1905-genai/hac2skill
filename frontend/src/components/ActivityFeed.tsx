@@ -25,12 +25,12 @@ export function ActivityFeed({ events, onInspectOperation, compact = false }: Ac
   return (
     <section
       aria-label="Live Agent Activity Feed"
-      className="rounded-xl border border-slate-800 bg-[#0d1424] flex flex-col h-full overflow-hidden"
+      className="rounded-xl border border-[#E8C9B5] bg-white flex flex-col h-full overflow-hidden shadow-xs"
     >
-      <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+      <div className="px-4 py-3 border-b border-[#F0CFC0] bg-[#FFF6EE] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2">
-          <Terminal className="w-4 h-4 text-cyan-400" aria-hidden="true" />
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+          <Terminal className="w-4 h-4 text-[#C2410C]" aria-hidden="true" />
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[#2B1D16]">
             Live Agent Activity Feed
           </h2>
         </div>
@@ -38,7 +38,7 @@ export function ActivityFeed({ events, onInspectOperation, compact = false }: Ac
           value={opFilter}
           onChange={(e) => setOpFilter(e.target.value)}
           aria-label="Filter activity by operation"
-          className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-slate-200"
+          className="bg-white border border-[#E8C9B5] rounded px-2 py-1 text-[11px] text-[#2B1D16]"
         >
           <option value="ALL">All Operations</option>
           {opIds.map((id) => (
@@ -49,37 +49,37 @@ export function ActivityFeed({ events, onInspectOperation, compact = false }: Ac
         </select>
       </div>
 
-      <div role="log" aria-live="polite" className="flex-1 overflow-y-auto divide-y divide-slate-800/70">
+      <div role="log" aria-live="polite" className="flex-1 overflow-y-auto divide-y divide-[#F5E4D8]">
         {filtered.length === 0 ? (
-          <div className="p-6 text-center text-xs text-slate-300">
+          <div className="p-6 text-center text-xs text-[#5C473D]">
             No agent activity yet. Click <strong>RUN DISASTER SIMULATION</strong> or submit an Emergency Request.
           </div>
         ) : (
           filtered.map((ev) => (
-            <div key={ev.event_id} className="p-3 hover:bg-slate-900/50 transition space-y-1">
+            <div key={ev.event_id} className="p-3 hover:bg-[#FFF9F4] transition space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-cyan-500/15 text-cyan-200 border border-cyan-500/30 shrink-0">
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#FFE8D6] text-[#9A3412] border border-[#F4B896] shrink-0">
                     {ev.source_agent}
                   </span>
-                  <span className="text-[11px] font-mono text-slate-200 truncate">{ev.event_type}</span>
+                  <span className="text-[11px] font-mono font-medium text-[#2B1D16] truncate">{ev.event_type}</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {ev.operation_id && ev.operation_id !== 'HAZARD' && (
                     <button
                       type="button"
                       onClick={() => onInspectOperation(ev.operation_id)}
-                      className="text-[10px] font-mono text-cyan-300 hover:text-cyan-200 flex items-center gap-0.5 cursor-pointer"
+                      className="text-[10px] font-mono font-semibold text-[#C2410C] hover:text-[#9A3412] flex items-center gap-0.5 cursor-pointer"
                       aria-label={`Open Decision Trace for operation ${ev.operation_id}`}
                     >
                       <HelpCircle className="w-3 h-3" aria-hidden="true" />
                       Why?
                     </button>
                   )}
-                  <span className="text-[10px] font-mono text-slate-300">{formatTime(ev.timestamp)}</span>
+                  <span className="text-[10px] font-mono text-[#5C473D]">{formatTime(ev.timestamp)}</span>
                 </div>
               </div>
-              {ev.reasoning && <p className="text-xs text-slate-300 leading-snug">{ev.reasoning}</p>}
+              {ev.reasoning && <p className="text-xs text-[#5C473D] leading-snug">{ev.reasoning}</p>}
             </div>
           ))
         )}

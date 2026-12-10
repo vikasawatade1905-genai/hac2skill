@@ -140,16 +140,16 @@ export function RequestsPage({ state, onRefresh, onInspectOperation }: RequestsP
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-slate-100">Emergency Requests, NLP Intake &amp; Multi-Incident Triage</h2>
-          <p className="text-xs text-slate-400">
-            Paste messy English/Hindi/Kannada SOS alerts, submit structured relief requests, or test scarcity triage.
+          <h2 className="text-base font-bold text-[#2B1D16]">Emergency Requests, NLP Intake &amp; Multi-Incident Triage</h2>
+          <p className="text-xs text-[#5C473D]">
+            Paste messy English/Hindi/Kannada/Telugu SOS alerts, submit structured relief requests, or test scarcity triage.
           </p>
         </div>
         <button
           type="button"
           onClick={handleTriage}
           disabled={triaging}
-          className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+          className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-amber-100 hover:bg-amber-200/70 text-amber-900 border border-amber-300 cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
         >
           <Scale className="w-4 h-4" aria-hidden="true" />
           {triaging ? 'Running Triage...' : 'Run Triage Scenario (2 Simultaneous Disasters)'}
@@ -157,30 +157,30 @@ export function RequestsPage({ state, onRefresh, onInspectOperation }: RequestsP
       </div>
 
       {feedback && (
-        <div role="status" aria-live="polite" className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-200">
+        <div role="status" aria-live="polite" className="rounded-lg border border-[#EAA582] bg-[#FFE8D6] px-4 py-2.5 text-xs font-medium text-[#9A3412]">
           {feedback}
         </div>
       )}
 
       {triageRes && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3">
-          <div className="text-xs font-semibold text-amber-200 uppercase tracking-wider">
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-3 shadow-xs">
+          <div className="text-xs font-bold text-amber-900 uppercase tracking-wider">
             Multi-Incident Scarcity Triage Result
           </div>
-          <p className="text-xs text-slate-200">{triageRes.triage_explanation}</p>
+          <p className="text-xs text-[#2B1D16]">{triageRes.triage_explanation}</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {triageRes.ranked_outcomes.map((o, idx) => (
-              <div key={idx} className="rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-xs space-y-1">
+              <div key={idx} className="rounded-lg border border-[#E8C9B5] bg-white p-3 text-xs space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-cyan-300">
+                  <span className="font-bold text-[#C2410C]">
                     Rank #{String(o.rank)} — {String(o.title)}
                   </span>
-                  <span className="font-mono text-amber-300">Score {String(o.priority_score)}</span>
+                  <span className="font-mono font-semibold text-amber-800">Score {String(o.priority_score)}</span>
                 </div>
-                <div className="text-slate-400">
+                <div className="text-[#5C473D]">
                   Zone {String(o.zone_code)} · {String(o.severity)} · {String(o.affected_people)} people · Coverage {String(o.coverage_pct)}%
                 </div>
-                <div className="text-slate-300">{String(o.reasoning)}</div>
+                <div className="text-[#2B1D16]">{String(o.reasoning)}</div>
               </div>
             ))}
           </div>
@@ -189,10 +189,10 @@ export function RequestsPage({ state, onRefresh, onInspectOperation }: RequestsP
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* NLP SOS Intake */}
-        <div className="lg:col-span-5 rounded-xl border border-slate-800 bg-[#0d1424] p-4 space-y-3">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-cyan-300">
-            <MessageSquareWarning className="w-4 h-4" />
-            Messy SOS Intake (EN / HI / KN)
+        <div className="lg:col-span-5 rounded-xl border border-[#E8C9B5] bg-white p-4 space-y-3 shadow-xs">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#C2410C]">
+            <MessageSquareWarning className="w-4 h-4" aria-hidden="true" />
+            Messy SOS Intake (EN / HI / KN / TE)
           </div>
           <div className="flex flex-wrap gap-1.5">
             {SAMPLE_SOS.map((s) => (
@@ -200,7 +200,7 @@ export function RequestsPage({ state, onRefresh, onInspectOperation }: RequestsP
                 key={s.label}
                 type="button"
                 onClick={() => setRawSos(s.text)}
-                className="px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer"
+                className="px-2 py-1 rounded text-[11px] font-medium bg-[#FFF4EB] hover:bg-[#FFE3D0] text-[#4A352B] border border-[#E8C9B5] cursor-pointer"
               >
                 {s.label}
               </button>
@@ -214,51 +214,51 @@ export function RequestsPage({ state, onRefresh, onInspectOperation }: RequestsP
             value={rawSos}
             onChange={(e) => setRawSos(e.target.value)}
             rows={4}
-            className="w-full rounded-lg bg-slate-950 border border-slate-800 p-3 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+            className="w-full rounded-lg bg-[#FFFBF7] border border-[#E8C9B5] p-3 text-xs text-[#2B1D16] focus:outline-none focus:border-[#C2410C]"
             placeholder="Paste raw WhatsApp / SMS emergency message..."
           />
           <button
             type="button"
             onClick={handleParseSos}
             disabled={parsing}
-            className="w-full py-2 rounded-lg text-xs font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40 cursor-pointer flex items-center justify-center gap-1.5"
+            className="w-full py-2 rounded-lg text-xs font-semibold bg-[#FFE3D0] hover:bg-[#FFD3B6] text-[#9A3412] border border-[#EAA582] cursor-pointer flex items-center justify-center gap-1.5"
           >
-            <Play className="w-3.5 h-3.5" />
+            <Play className="w-3.5 h-3.5" aria-hidden="true" />
             {parsing ? 'Parsing...' : 'Parse SOS Message into Form'}
           </button>
 
           {parsed && (
-            <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-xs space-y-1">
-              <div className="flex items-center justify-between text-emerald-300 font-mono text-[11px]">
+            <div role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-xs space-y-1">
+              <div className="flex items-center justify-between text-emerald-900 font-mono font-semibold text-[11px]">
                 <span>Parsed ({parsed.mode}) · lang={parsed.language_detected}</span>
                 <span>conf {Math.round(parsed.confidence * 100)}%</span>
               </div>
-              <div className="text-slate-300">{parsed.reasoning}</div>
+              <div className="text-[#2B1D16]">{parsed.reasoning}</div>
             </div>
           )}
         </div>
 
         {/* Request Form */}
-        <form onSubmit={handleCreate} className="lg:col-span-7 rounded-xl border border-slate-800 bg-[#0d1424] p-4 space-y-3">
-          <div className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+        <form onSubmit={handleCreate} className="lg:col-span-7 rounded-xl border border-[#E8C9B5] bg-white p-4 space-y-3 shadow-xs">
+          <div className="text-xs font-bold uppercase tracking-wider text-[#2B1D16]">
             Create &amp; Orchestrate Emergency Request
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <label className="space-y-1">
-              <span className="text-slate-400">Title</span>
+              <span className="text-[#5C473D] font-medium">Title</span>
               <input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
-                className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-slate-200"
+                className="w-full rounded-lg bg-[#FFFBF7] border border-[#E8C9B5] px-3 py-2 text-[#2B1D16]"
               />
             </label>
             <label className="space-y-1">
-              <span className="text-slate-400">Disaster Type</span>
+              <span className="text-[#5C473D] font-medium">Disaster Type</span>
               <select
                 value={disasterType}
                 onChange={(e) => setDisasterType(e.target.value)}
-                className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-slate-200"
+                className="w-full rounded-lg bg-[#FFFBF7] border border-[#E8C9B5] px-3 py-2 text-[#2B1D16]"
               >
                 {['Flood', 'Earthquake', 'Fire', 'Cyclone', 'Landslide', 'Other'].map((t) => (
                   <option key={t} value={t}>
@@ -268,11 +268,11 @@ export function RequestsPage({ state, onRefresh, onInspectOperation }: RequestsP
               </select>
             </label>
             <label className="space-y-1">
-              <span className="text-slate-400">Zone</span>
+              <span className="text-[#5C473D] font-medium">Zone</span>
               <select
                 value={zoneCode}
                 onChange={(e) => setZoneCode(e.target.value)}
-                className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-slate-200"
+                className="w-full rounded-lg bg-[#FFFBF7] border border-[#E8C9B5] px-3 py-2 text-[#2B1D16]"
               >
                 {state.zones.map((z) => (
                   <option key={z.code} value={z.code}>
@@ -282,11 +282,11 @@ export function RequestsPage({ state, onRefresh, onInspectOperation }: RequestsP
               </select>
             </label>
             <label className="space-y-1">
-              <span className="text-slate-400">Severity</span>
+              <span className="text-[#5C473D] font-medium">Severity</span>
               <select
                 value={severity}
                 onChange={(e) => setSeverity(e.target.value as SeverityLevel)}
-                className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-slate-200"
+                className="w-full rounded-lg bg-[#FFFBF7] border border-[#E8C9B5] px-3 py-2 text-[#2B1D16]"
               >
                 {['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map((s) => (
                   <option key={s} value={s}>
@@ -296,92 +296,92 @@ export function RequestsPage({ state, onRefresh, onInspectOperation }: RequestsP
               </select>
             </label>
             <label className="space-y-1">
-              <span className="text-slate-400">Affected People</span>
+              <span className="text-[#5C473D] font-medium">Affected People</span>
               <input
                 type="number"
                 min={1}
                 value={affectedPeople}
                 onChange={(e) => handlePeopleChange(Number(e.target.value))}
-                className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-slate-200"
+                className="w-full rounded-lg bg-[#FFFBF7] border border-[#E8C9B5] px-3 py-2 text-[#2B1D16]"
               />
             </label>
             <div className="grid grid-cols-3 gap-2">
               <label className="space-y-1">
-                <span className="text-slate-400">Water</span>
+                <span className="text-[#5C473D] font-medium">Water</span>
                 <input
                   type="number"
                   min={0}
                   value={waterQty}
                   onChange={(e) => setWaterQty(Number(e.target.value))}
-                  className="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-2 text-slate-200"
+                  className="w-full rounded-lg bg-[#FFFBF7] border border-[#E8C9B5] px-2 py-2 text-[#2B1D16]"
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-slate-400">Food</span>
+                <span className="text-[#5C473D] font-medium">Food</span>
                 <input
                   type="number"
                   min={0}
                   value={foodQty}
                   onChange={(e) => setFoodQty(Number(e.target.value))}
-                  className="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-2 text-slate-200"
+                  className="w-full rounded-lg bg-[#FFFBF7] border border-[#E8C9B5] px-2 py-2 text-[#2B1D16]"
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-slate-400">Med Kits</span>
+                <span className="text-[#5C473D] font-medium">Med Kits</span>
                 <input
                   type="number"
                   min={0}
                   value={medQty}
                   onChange={(e) => setMedQty(Number(e.target.value))}
-                  className="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-2 text-slate-200"
+                  className="w-full rounded-lg bg-[#FFFBF7] border border-[#E8C9B5] px-2 py-2 text-[#2B1D16]"
                 />
               </label>
             </div>
           </div>
 
           <label className="block space-y-1 text-xs">
-            <span className="text-slate-400">Description</span>
+            <span className="text-[#5C473D] font-medium">Description</span>
             <input
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-slate-200"
+              className="w-full rounded-lg bg-[#FFFBF7] border border-[#E8C9B5] px-3 py-2 text-[#2B1D16]"
             />
           </label>
 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-2.5 rounded-lg text-xs font-semibold bg-cyan-500 hover:bg-cyan-400 text-slate-950 cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+            className="w-full py-2.5 rounded-lg text-xs font-semibold bg-[#C2410C] hover:bg-[#9A3412] text-white cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
           >
-            <Send className="w-3.5 h-3.5" />
+            <Send className="w-3.5 h-3.5" aria-hidden="true" />
             {submitting ? 'Dispatching Swarm...' : 'CREATE EMERGENCY REQUEST'}
           </button>
         </form>
       </div>
 
       {/* Existing Requests & Plans */}
-      <div className="rounded-xl border border-slate-800 bg-[#0d1424] overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-800 text-xs font-semibold uppercase tracking-wider text-slate-300">
+      <div className="rounded-xl border border-[#E8C9B5] bg-white overflow-hidden shadow-xs">
+        <div className="px-4 py-3 border-b border-[#F0CFC0] bg-[#FFF6EE] text-xs font-bold uppercase tracking-wider text-[#2B1D16]">
           Emergency Requests &amp; Swarm Plans ({state.requests.length})
         </div>
-        <div className="divide-y divide-slate-800/70">
+        <div className="divide-y divide-[#F5E4D8]">
           {state.requests.length === 0 ? (
-            <div className="p-6 text-center text-xs text-slate-500">No emergency requests yet.</div>
+            <div className="p-6 text-center text-xs text-[#5C473D]">No emergency requests yet.</div>
           ) : (
             state.requests.map((r) => (
               <div key={r.id} className="p-4 text-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-sm text-slate-100">{r.title}</span>
+                    <span className="font-semibold text-sm text-[#2B1D16]">{r.title}</span>
                     <span className={`px-2 py-0.5 rounded text-[10px] font-mono border ${severityBadgeClass(r.severity)}`}>
                       {r.severity}
                     </span>
                     <span className={`px-2 py-0.5 rounded text-[10px] font-mono border ${statusBadgeClass(r.status)}`}>
                       {r.status}
                     </span>
-                    <span className="font-mono text-slate-400">{r.operation_id}</span>
+                    <span className="font-mono text-[#5C473D]">{r.operation_id}</span>
                   </div>
-                  <div className="text-slate-400">
+                  <div className="text-[#5C473D]">
                     Zone {r.zone_code} · {r.affected_people} people · Priority {r.priority_score} · {formatTime(r.created_at)}
                   </div>
                 </div>
@@ -389,26 +389,29 @@ export function RequestsPage({ state, onRefresh, onInspectOperation }: RequestsP
                   {r.status === 'PENDING_APPROVAL' && (
                     <>
                       <button
+                        type="button"
                         onClick={() => handleApprove(r.id)}
-                        className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 cursor-pointer flex items-center gap-1"
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-100 text-emerald-900 border border-emerald-300 hover:bg-emerald-200/70 cursor-pointer flex items-center gap-1"
                       >
-                        <Check className="w-3.5 h-3.5" />
+                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
                         Approve
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleReject(r.id)}
-                        className="px-2.5 py-1.5 rounded-lg bg-red-500/20 text-red-300 border border-red-500/40 hover:bg-red-500/30 cursor-pointer flex items-center gap-1"
+                        className="px-2.5 py-1.5 rounded-lg bg-rose-100 text-rose-900 border border-rose-300 hover:bg-rose-200/70 cursor-pointer flex items-center gap-1"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
                         Reject
                       </button>
                     </>
                   )}
                   <button
+                    type="button"
                     onClick={() => onInspectOperation(r.operation_id)}
-                    className="px-2.5 py-1.5 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/25 cursor-pointer flex items-center gap-1"
+                    className="px-2.5 py-1.5 rounded-lg bg-[#FFE8D6] text-[#9A3412] border border-[#EAA582] hover:bg-[#FFD8BC] cursor-pointer flex items-center gap-1 font-semibold"
                   >
-                    <HelpCircle className="w-3.5 h-3.5" />
+                    <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
                     Why?
                   </button>
                 </div>

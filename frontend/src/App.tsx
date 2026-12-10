@@ -78,10 +78,10 @@ export function App() {
 
   if (!state) {
     return (
-      <div className="min-h-screen bg-[#070b14] text-slate-200 flex items-center justify-center p-6" role="status" aria-live="polite">
-        <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-6 max-w-md w-full space-y-2 text-center">
-          <div className="text-sm font-semibold text-cyan-300">Connecting to AEGIS Swarm Command Centre...</div>
-          {error && <div role="alert" className="text-xs text-red-300">Error: {error}</div>}
+      <div className="min-h-screen bg-[#FFFBF7] text-[#2B1D16] flex items-center justify-center p-6" role="status" aria-live="polite">
+        <div className="rounded-xl border border-[#E8C9B5] bg-white p-6 max-w-md w-full space-y-2 text-center shadow-md">
+          <div className="text-sm font-semibold text-[#C2410C]">Connecting to AEGIS Swarm Command Centre...</div>
+          {error && <div role="alert" className="text-xs text-rose-800">Error: {error}</div>}
         </div>
       </div>
     );
@@ -90,10 +90,10 @@ export function App() {
   const pendingRequests = state.requests.filter((r) => r.status === 'PENDING_APPROVAL').length;
 
   return (
-    <div className="min-h-screen bg-[#070b14] text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-[#FFFBF7] text-[#2B1D16] flex flex-col">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:z-[2000] focus:top-2 focus:left-2 focus:px-3 focus:py-2 focus:rounded-lg focus:bg-cyan-500 focus:text-slate-950 focus:font-semibold focus:text-xs"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-[2000] focus:top-2 focus:left-2 focus:px-3 focus:py-2 focus:rounded-lg focus:bg-[#C2410C] focus:text-white focus:font-semibold focus:text-xs"
       >
         Skip to main content
       </a>
@@ -119,18 +119,18 @@ export function App() {
         <div
           role="status"
           aria-live="assertive"
-          className="fixed bottom-5 right-5 z-[1100] max-w-md rounded-xl border border-cyan-400/60 bg-slate-950/95 px-4 py-3 shadow-2xl flex items-start gap-3"
+          className="fixed bottom-5 right-5 z-[1100] max-w-md rounded-xl border border-[#C2410C] bg-[#FFF8F2] px-4 py-3 shadow-2xl flex items-start gap-3"
         >
-          <AlertTriangle className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
+          <AlertTriangle className="w-5 h-5 text-[#C2410C] shrink-0 mt-0.5" aria-hidden="true" />
           <div className="text-xs space-y-1">
-            <div className="font-semibold text-cyan-300">AUTONOMOUS REROUTE EXECUTED</div>
-            <div className="text-slate-100">{rerouteToast.message}</div>
+            <div className="font-bold text-[#9A3412]">AUTONOMOUS REROUTE EXECUTED</div>
+            <div className="text-[#2B1D16]">{rerouteToast.message}</div>
           </div>
           <button
             type="button"
             onClick={dismissToast}
             aria-label="Dismiss reroute notification"
-            className="text-slate-300 hover:text-slate-100 cursor-pointer"
+            className="text-[#5C473D] hover:text-[#2B1D16] cursor-pointer"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
