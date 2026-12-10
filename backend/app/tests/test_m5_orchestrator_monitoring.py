@@ -169,3 +169,36 @@ async def test_gemini_invalid_json_and_intake_multilingual_and_triage(isolated_d
     assert len(outcomes) == 2
     assert outcomes[0]["zone_code"] == "B"
     assert outcomes[0]["priority_score"] > outcomes[1]["priority_score"]
+
+
+def test_api_human_approval_mode_and_settings(isolated_db):
+    app = create_app()
+    with TestClient(app) as client:
+        # Toggle auto_dispatch=False via /api/settings
+        s_resp = client.post("/api/settings", json={"auto_dispatch": False, "sim_speed": 2.0})
+        assert s_resp.status_code == 200
+        assert s_resp.json()["auto_dispatch"] is False
+
+        req_resp = client.post(
+            "/api/requests",
+            json={
+                "title": "Hebbal Approval Test",
+                "disaster_type": "Flood",
+                "zone_code": "D",
+                "affected_people": 120,
+                "severity": "HIGH",
+                "auto_plan": True,
+            },
+        )
+        assert req_resp.status_code == 201
+        req_id = req_resp.json()["request_id"]
+        assert req_resp.json()["orchestration"]["output"]["order_status"] == "PENDING_APPROVAL"
+
+        app_resp = client.post(f"/api/requests/{req_id}/approve")
+        assert app_resp.status_code == 200
+        assert app_resp.json()["status"] == "IN_TRANSIT"
+
+        # Health endpoint reports dependencies
+        health = client.get("/api/health").json()
+        assert health["status"] == "ok"
+        assert health["ai_mode"] in ("AI", "FALLBACK")
