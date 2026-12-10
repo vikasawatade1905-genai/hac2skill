@@ -65,200 +65,101 @@ class OrchestratorAgent(BaseAgent):
         decision_trace: List[Dict[str, Any]] = []
 
         # Step 1: Optional Gemini task decomposition & prioritization proposal (Propose, Validate, Commit)
-        ai_proposal = await propose_json(
-            prompt=(
-                f"You are an emergency logistics orchestrator in Bengaluru. "
-                f"Disaster: {req_row['disaster_type']} in Zone {zone_code}, severity={req_row['severity']}, "
-                f"affected_people={req_row['affected_people']}, vulnerable_groups={vulnerable}. "
-                f"Return JSON with keys: priority_rationale (string), coordination_strategy (string), risk_notes (list of strings)."
-            ),
-            schema_model=OrchestratorPlanProposal,
+        mode, strategy_note, trace_step1 = await self._propose_strategy(
+            req_row=req_row, zone_code=zone_code, vulnerable=vulnerable, priority_score=priority_score
         )
-        mode = AgentMode.AI if ai_proposal else AgentMode.FALLBACK
-        strategy_note = (
-            ai_proposal["coordination_strategy"]
-            if ai_proposal
-            else f"Deterministic parallel swarm graph for {req_row['severity']} {req_row['disaster_type']} in Zone {zone_code}."
-        )
-        decision_trace.append(
-            {
-                "step": "1. Task Decomposition & Triage",
-                "agent": "Orchestrator",
-                "mode": mode.value,
-                "decision": f"Priority score {priority_score}",
-                "reasoning": ai_proposal["priority_rationale"] if ai_proposal else strategy_note,
-                "confidence": 0.92 if ai_proposal else 1.0,
-            }
-        )
+        decision_trace.append(trace_step1)
 
         # Step 2: Concurrent Weather || Inventory
         weather_agent = WeatherAgent()
         inventory_agent = InventoryAgent()
-
-        wx_task = weather_agent.run(
-            WeatherInput(zone_codes=[zone_code], allow_live=inp.allow_live_external),
-            operation_id=operation_id,
-            db_path=db_path,
-        )
-        inv_task = inventory_agent.run(
-            InventoryInput(
-                request_id=inp.request_id,
-                zone_code=zone_code,
-                affected_people=req_row["affected_people"],
-                items_requested=items_requested,
-                reserve=True,
+        wx_res, inv_res = await asyncio.gather(
+            weather_agent.run(
+                WeatherInput(zone_codes=[zone_code], allow_live=inp.allow_live_external),
+                operation_id=operation_id,
+                db_path=db_path,
             ),
-            operation_id=operation_id,
-            db_path=db_path,
-        )
-        wx_res, inv_res = await asyncio.gather(wx_task, inv_task)
-
-        weather_hazard = wx_res.output.get("highest_hazard", "LOW")
-        allocations = inv_res.output.get("allocations", {})
-
-        decision_trace.append(
-            {
-                "step": "2a. Weather Telemetry (Concurrent)",
-                "agent": "WeatherAgent",
-                "mode": wx_res.mode.value,
-                "decision": f"Zone {zone_code} weather hazard = {weather_hazard}",
-                "reasoning": wx_res.reasoning,
-                "confidence": wx_res.confidence,
-            }
-        )
-        decision_trace.append(
-            {
-                "step": "2b. Multi-Depot Stock Allocation (Concurrent)",
-                "agent": "InventoryAgent",
-                "mode": inv_res.mode.value,
-                "decision": f"Allocated across {len(allocations)} depot(s) ({inv_res.output.get('coverage_pct', 0)}% coverage)",
-                "reasoning": inv_res.reasoning,
-                "confidence": inv_res.confidence,
-                "alternatives_considered": inv_res.output.get("depot_rankings", []),
-            }
-        )
-
-        if not allocations:
-            decision_trace.append(
-                {
-                    "step": "3. Operation Halted",
-                    "agent": "Orchestrator",
-                    "mode": AgentMode.FALLBACK.value,
-                    "decision": "No stock available across all depots",
-                    "reasoning": "Zero allocatable inventory; awaiting replenishment.",
-                    "confidence": 1.0,
-                }
-            )
-            self._persist_plan(inp.request_id, priority_score, decision_trace, {"allocations": {}, "coverage_pct": 0}, mode.value, "BLOCKED_NO_STOCK", db_path)
-            return {
-                "status": AgentStatus.WARNING,
-                "mode": mode,
-                "confidence": 0.5,
-                "reasoning": "Halted: zero available stock across Bengaluru depots.",
-                "output": {"decision_trace": decision_trace, "order_id": None},
-            }
-
-        # Step 3: Concurrent Route || Fleet
-        rte_res, flt_res = await self._run_route_and_fleet(
-            allocations=allocations,
-            zone_code=zone_code,
-            weather_hazard=weather_hazard,
-            allow_live_osrm=inp.allow_live_external,
-            operation_id=operation_id,
-            db_path=db_path,
-        )
-
-        # Conflict resolution: if any allocated depot has NO feasible route, penalize it and re-allocate!
-        selected_routes = rte_res.output.get("selected_by_warehouse", {})
-        blocked_whs = [wh_id for wh_id in allocations if wh_id not in selected_routes]
-        if blocked_whs:
-            release_reservations(operation_id, db_path=db_path)
-            hints = {wh_id: -50.0 for wh_id in blocked_whs}
-            inv_res = await inventory_agent.run(
+            inventory_agent.run(
                 InventoryInput(
                     request_id=inp.request_id,
                     zone_code=zone_code,
                     affected_people=req_row["affected_people"],
                     items_requested=items_requested,
-                    route_safety_hints=hints,
                     reserve=True,
                 ),
                 operation_id=operation_id,
                 db_path=db_path,
-            )
-            allocations = inv_res.output.get("allocations", {})
-            rte_res, flt_res = await self._run_route_and_fleet(
-                allocations=allocations,
-                zone_code=zone_code,
-                weather_hazard=weather_hazard,
-                allow_live_osrm=inp.allow_live_external,
-                operation_id=operation_id,
-                db_path=db_path,
-            )
-            selected_routes = rte_res.output.get("selected_by_warehouse", {})
-            decision_trace.append(
+            ),
+        )
+
+        weather_hazard = wx_res.output.get("highest_hazard", "LOW")
+        allocations = inv_res.output.get("allocations", {})
+        decision_trace.extend(
+            [
                 {
-                    "step": "3c. Conflict Resolution",
-                    "agent": "Orchestrator",
-                    "mode": AgentMode.FALLBACK.value,
-                    "decision": f"Re-allocated away from blocked depot(s): {', '.join(blocked_whs)}",
-                    "reasoning": f"Initial depot(s) {blocked_whs} had no feasible safe route; switched to reachable depots.",
-                    "confidence": 0.95,
-                }
+                    "step": "2a. Weather Telemetry (Concurrent)",
+                    "agent": "WeatherAgent",
+                    "mode": wx_res.mode.value,
+                    "decision": f"Zone {zone_code} weather hazard = {weather_hazard}",
+                    "reasoning": wx_res.reasoning,
+                    "confidence": wx_res.confidence,
+                },
+                {
+                    "step": "2b. Multi-Depot Stock Allocation (Concurrent)",
+                    "agent": "InventoryAgent",
+                    "mode": inv_res.mode.value,
+                    "decision": f"Allocated across {len(allocations)} depot(s) ({inv_res.output.get('coverage_pct', 0)}% coverage)",
+                    "reasoning": inv_res.reasoning,
+                    "confidence": inv_res.confidence,
+                    "alternatives_considered": inv_res.output.get("depot_rankings", []),
+                },
+            ]
+        )
+
+        if not allocations:
+            return self._halt_no_stock(inp.request_id, priority_score, decision_trace, mode, db_path=db_path)
+
+        # Step 3: Concurrent Route || Fleet (+ conflict resolution if a depot has no safe route)
+        rte_res, flt_res = await self._run_route_and_fleet(
+            allocations, zone_code, weather_hazard, inp.allow_live_external, operation_id, db_path
+        )
+        selected_routes = rte_res.output.get("selected_by_warehouse", {})
+        blocked_whs = [wh_id for wh_id in allocations if wh_id not in selected_routes]
+        if blocked_whs:
+            inv_res, rte_res, flt_res, allocations, selected_routes = await self._resolve_route_conflicts(
+                inventory_agent, inp, req_row, items_requested, weather_hazard, blocked_whs, decision_trace, operation_id, db_path
             )
 
-        decision_trace.append(
-            {
-                "step": "3a. Route Safety & Geometry Analysis (Concurrent)",
-                "agent": "RouteAgent",
-                "mode": rte_res.mode.value,
-                "decision": f"Selected {len(selected_routes)} safe corridor(s)",
-                "reasoning": rte_res.reasoning,
-                "confidence": rte_res.confidence,
-                "rejected_routes": [
-                    {"name": c["name"], "score": c["safety_score"], "level": c["safety_level"], "reason": c["reasoning"]}
-                    for c in rte_res.output.get("all_candidates", [])
-                    if not c.get("is_selected")
-                ],
-            }
-        )
-        decision_trace.append(
-            {
-                "step": "3b. Fleet Matching & Capacity Lock (Concurrent)",
-                "agent": "FleetAgent",
-                "mode": flt_res.mode.value,
-                "decision": f"Assigned {len(flt_res.output.get('assignments', {}))} vehicle(s)",
-                "reasoning": flt_res.reasoning,
-                "confidence": flt_res.confidence,
-            }
+        decision_trace.extend(
+            [
+                {
+                    "step": "3a. Route Safety & Geometry Analysis (Concurrent)",
+                    "agent": "RouteAgent",
+                    "mode": rte_res.mode.value,
+                    "decision": f"Selected {len(selected_routes)} safe corridor(s)",
+                    "reasoning": rte_res.reasoning,
+                    "confidence": rte_res.confidence,
+                    "rejected_routes": [
+                        {"name": c["name"], "score": c["safety_score"], "level": c["safety_level"], "reason": c["reasoning"]}
+                        for c in rte_res.output.get("all_candidates", [])
+                        if not c.get("is_selected")
+                    ],
+                },
+                {
+                    "step": "3b. Fleet Matching & Capacity Lock (Concurrent)",
+                    "agent": "FleetAgent",
+                    "mode": flt_res.mode.value,
+                    "decision": f"Assigned {len(flt_res.output.get('assignments', {}))} vehicle(s)",
+                    "reasoning": flt_res.reasoning,
+                    "confidence": flt_res.confidence,
+                },
+            ]
         )
 
-        # Deterministic gate: block dispatch if route or fleet failed validation
         if not rte_res.output.get("all_feasible") or not flt_res.output.get("all_assigned"):
-            release_reservations(operation_id, db_path=db_path)
-            await self.create_alert(
-                operation_id=operation_id,
-                severity=SeverityLevel.CRITICAL,
-                title="Dispatch Blocked by Safety/Fleet Validator",
-                message=f"Could not dispatch Zone {zone_code}: route_ok={rte_res.output.get('all_feasible')}, fleet_ok={flt_res.output.get('all_assigned')}.",
-                db_path=db_path,
+            return await self._halt_blocked_dispatch(
+                operation_id, inp.request_id, zone_code, priority_score, decision_trace, allocations, inv_res, rte_res, flt_res, mode, db_path
             )
-            self._persist_plan(
-                inp.request_id,
-                priority_score,
-                decision_trace,
-                {"allocations": allocations, "coverage_pct": inv_res.output.get("coverage_pct", 0), "blocked": True},
-                mode.value,
-                "BLOCKED",
-                db_path,
-            )
-            return {
-                "status": AgentStatus.WARNING,
-                "mode": mode,
-                "confidence": 0.4,
-                "reasoning": "Dispatch blocked because route safety or fleet assignment failed deterministic validation.",
-                "output": {"decision_trace": decision_trace, "order_id": None},
-            }
 
         # Step 4: Dispatch Agent atomic execution
         cfg = get_runtime_config(db_path)
@@ -321,6 +222,151 @@ class OrchestratorAgent(BaseAgent):
                 "plan": plan_obj,
                 "decision_trace": decision_trace,
             },
+        }
+
+    async def _propose_strategy(
+        self,
+        req_row: Any,
+        zone_code: str,
+        vulnerable: List[str],
+        priority_score: float,
+    ) -> tuple[AgentMode, str, Dict[str, Any]]:
+        """Propose task prioritization via Gemini with deterministic fallback."""
+        ai_proposal = await propose_json(
+            prompt=(
+                f"You are an emergency logistics orchestrator. "
+                f"Disaster: {req_row['disaster_type']} in Zone {zone_code}, severity={req_row['severity']}, "
+                f"affected_people={req_row['affected_people']}, vulnerable_groups={vulnerable}. "
+                f"Return JSON with keys: priority_rationale (string), coordination_strategy (string), risk_notes (list of strings)."
+            ),
+            schema_model=OrchestratorPlanProposal,
+        )
+        mode = AgentMode.AI if ai_proposal else AgentMode.FALLBACK
+        strategy_note = (
+            ai_proposal["coordination_strategy"]
+            if ai_proposal
+            else f"Deterministic parallel swarm graph for {req_row['severity']} {req_row['disaster_type']} in Zone {zone_code}."
+        )
+        trace_step = {
+            "step": "1. Task Decomposition & Triage",
+            "agent": "Orchestrator",
+            "mode": mode.value,
+            "decision": f"Priority score {priority_score}",
+            "reasoning": ai_proposal["priority_rationale"] if ai_proposal else strategy_note,
+            "confidence": 0.92 if ai_proposal else 1.0,
+        }
+        return mode, strategy_note, trace_step
+
+    def _halt_no_stock(
+        self,
+        request_id: str,
+        priority_score: float,
+        decision_trace: List[Dict[str, Any]],
+        mode: AgentMode,
+        db_path: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Persist blocked state when zero inventory is available across regional depots."""
+        decision_trace.append(
+            {
+                "step": "3. Operation Halted",
+                "agent": "Orchestrator",
+                "mode": AgentMode.FALLBACK.value,
+                "decision": "No stock available across all depots",
+                "reasoning": "Zero allocatable inventory; awaiting replenishment.",
+                "confidence": 1.0,
+            }
+        )
+        self._persist_plan(request_id, priority_score, decision_trace, {"allocations": {}, "coverage_pct": 0}, mode.value, "BLOCKED_NO_STOCK", db_path)
+        return {
+            "status": AgentStatus.WARNING,
+            "mode": mode,
+            "confidence": 0.5,
+            "reasoning": "Halted: zero available stock across regional depots.",
+            "output": {"decision_trace": decision_trace, "order_id": None},
+        }
+
+    async def _resolve_route_conflicts(
+        self,
+        inventory_agent: InventoryAgent,
+        inp: OrchestratorInput,
+        req_row: Any,
+        items_requested: Optional[Dict[str, int]],
+        weather_hazard: str,
+        blocked_whs: List[str],
+        decision_trace: List[Dict[str, Any]],
+        operation_id: str,
+        db_path: Optional[str],
+    ) -> tuple[Any, Any, Any, Dict[str, Dict[str, int]], Dict[str, Any]]:
+        """Penalize depots with infeasible routes and re-allocate from reachable depots."""
+        release_reservations(operation_id, db_path=db_path)
+        hints = {wh_id: -50.0 for wh_id in blocked_whs}
+        inv_res = await inventory_agent.run(
+            InventoryInput(
+                request_id=inp.request_id,
+                zone_code=req_row["zone_code"],
+                affected_people=req_row["affected_people"],
+                items_requested=items_requested,
+                route_safety_hints=hints,
+                reserve=True,
+            ),
+            operation_id=operation_id,
+            db_path=db_path,
+        )
+        allocations = inv_res.output.get("allocations", {})
+        rte_res, flt_res = await self._run_route_and_fleet(
+            allocations, req_row["zone_code"], weather_hazard, inp.allow_live_external, operation_id, db_path
+        )
+        selected_routes = rte_res.output.get("selected_by_warehouse", {})
+        decision_trace.append(
+            {
+                "step": "3c. Conflict Resolution",
+                "agent": "Orchestrator",
+                "mode": AgentMode.FALLBACK.value,
+                "decision": f"Re-allocated away from blocked depot(s): {', '.join(blocked_whs)}",
+                "reasoning": f"Initial depot(s) {blocked_whs} had no feasible safe route; switched to reachable depots.",
+                "confidence": 0.95,
+            }
+        )
+        return inv_res, rte_res, flt_res, allocations, selected_routes
+
+    async def _halt_blocked_dispatch(
+        self,
+        operation_id: str,
+        request_id: str,
+        zone_code: str,
+        priority_score: float,
+        decision_trace: List[Dict[str, Any]],
+        allocations: Dict[str, Dict[str, int]],
+        inv_res: Any,
+        rte_res: Any,
+        flt_res: Any,
+        mode: AgentMode,
+        db_path: Optional[str],
+    ) -> Dict[str, Any]:
+        """Release reservations, alert operators, and persist BLOCKED status on validator failure."""
+        release_reservations(operation_id, db_path=db_path)
+        await self.create_alert(
+            operation_id=operation_id,
+            severity=SeverityLevel.CRITICAL,
+            title="Dispatch Blocked by Safety/Fleet Validator",
+            message=f"Could not dispatch Zone {zone_code}: route_ok={rte_res.output.get('all_feasible')}, fleet_ok={flt_res.output.get('all_assigned')}.",
+            db_path=db_path,
+        )
+        self._persist_plan(
+            request_id,
+            priority_score,
+            decision_trace,
+            {"allocations": allocations, "coverage_pct": inv_res.output.get("coverage_pct", 0), "blocked": True},
+            mode.value,
+            "BLOCKED",
+            db_path,
+        )
+        return {
+            "status": AgentStatus.WARNING,
+            "mode": mode,
+            "confidence": 0.4,
+            "reasoning": "Dispatch blocked because route safety or fleet assignment failed deterministic validation.",
+            "output": {"decision_trace": decision_trace, "order_id": None},
         }
 
     async def _run_route_and_fleet(

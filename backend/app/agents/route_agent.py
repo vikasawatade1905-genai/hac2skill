@@ -188,6 +188,45 @@ def score_route_candidate(
 class RouteAgent(BaseAgent):
     agent_name = "RouteAgent"
 
+    def _score_select_and_persist(
+        self,
+        raw_candidates: List[Dict[str, Any]],
+        origin_warehouse_id: str,
+        destination_zone: str,
+        weather_hazard: str,
+        flood_polys: List[Dict[str, Any]],
+        closures: List[Dict[str, Any]],
+        operation_id: str,
+        now: str,
+        db_path: Optional[str],
+    ) -> Tuple[List[Dict[str, Any]], Optional[Dict[str, Any]]]:
+        """Score raw route candidates against hazards, select best feasible, and persist all."""
+        min_dist = min(polyline_length_km(c["coords"]) for c in raw_candidates)
+        scored: List[Dict[str, Any]] = []
+        for cand in raw_candidates:
+            eval_res = score_route_candidate(cand["coords"], weather_hazard, flood_polys, closures, min_dist)
+            scored.append(
+                {
+                    "id": str(uuid.uuid4()),
+                    "operation_id": operation_id,
+                    "origin_warehouse_id": origin_warehouse_id,
+                    "destination_zone": destination_zone,
+                    "name": cand["name"],
+                    "geometry": cand["coords"],
+                    "source": cand["source"],
+                    **eval_res,
+                }
+            )
+
+        feasible = [r for r in scored if r["is_feasible"]]
+        feasible.sort(key=lambda r: (r["safety_score"], -r["eta_minutes"]), reverse=True)
+        chosen = feasible[0] if feasible else None
+
+        for r in scored:
+            r["is_selected"] = chosen is not None and r["id"] == chosen["id"]
+        persist_route_candidates(scored, operation_id=operation_id, now=now, db_path=db_path)
+        return scored, chosen
+
     async def execute(self, payload: Any, operation_id: str, db_path: Optional[str] = None) -> Dict[str, Any]:
         """Evaluate OSRM and cached route candidates against active hazards and select safest routes."""
         inp = payload if isinstance(payload, RouteInput) else RouteInput.model_validate(payload)
@@ -197,14 +236,10 @@ class RouteAgent(BaseAgent):
             zone_row = conn.execute("SELECT * FROM zones WHERE code = ?", (inp.destination_zone,)).fetchone()
             if not zone_row:
                 raise ValueError(f"Unknown destination zone {inp.destination_zone}")
-            wh_rows = {
-                r["id"]: dict(r)
-                for r in conn.execute("SELECT * FROM warehouses").fetchall()
-            }
+            wh_rows = {r["id"]: dict(r) for r in conn.execute("SELECT * FROM warehouses").fetchall()}
             hazards = [dict(r) for r in conn.execute("SELECT * FROM road_hazards WHERE is_active = 1").fetchall()]
 
         flood_polys, closures = split_active_hazards(hazards)
-
         dest_lat, dest_lon = zone_row["center_lat"], zone_row["center_lon"]
         selected_by_wh: Dict[str, Dict[str, Any]] = {}
         all_candidates: List[Dict[str, Any]] = []
@@ -215,73 +250,16 @@ class RouteAgent(BaseAgent):
             wh = wh_rows.get(wh_id)
             if not wh:
                 continue
-            key = f"{wh_id}->{inp.destination_zone}"
-            raw_candidates: List[Dict[str, Any]] = []
-
-            # 1) Try live OSRM alternatives
-            if inp.allow_live_osrm:
-                osrm_routes = await self._fetch_osrm(
-                    wh["lat"], wh["lon"], dest_lat, dest_lon, timeout_seconds=inp.timeout_seconds
-                )
-                for idx, coords in enumerate(osrm_routes):
-                    raw_candidates.append(
-                        {"name": f"OSRM-Live-{idx + 1}", "coords": coords, "source": "OSRM_LIVE"}
-                    )
-
-            # 2) Always include pre-cached Bengaluru corridor alternatives for deterministic safety comparison
-            for c in cached_map.get(key, []):
-                raw_candidates.append(
-                    {"name": c["name"], "coords": c["coords"], "source": "CACHED_CORRIDOR"}
-                )
-
-            # 3) Straight-line emergency fallback if still empty
-            if not raw_candidates:
-                mid_lat = 0.5 * (wh["lat"] + dest_lat) + 0.018
-                mid_lon = 0.5 * (wh["lon"] + dest_lon) + 0.018
-                raw_candidates.append(
-                    {
-                        "name": f"{wh_id}->{inp.destination_zone} Detour Fallback",
-                        "coords": [[wh["lat"], wh["lon"]], [mid_lat, mid_lon], [dest_lat, dest_lon]],
-                        "source": "FALLBACK_GRAPH",
-                    }
-                )
-
-            min_dist = min(polyline_length_km(c["coords"]) for c in raw_candidates)
-            scored: List[Dict[str, Any]] = []
-            for cand in raw_candidates:
-                eval_res = score_route_candidate(
-                    cand["coords"], inp.weather_hazard, flood_polys, closures, min_dist
-                )
-                route_id = str(uuid.uuid4())
-                scored.append(
-                    {
-                        "id": route_id,
-                        "operation_id": operation_id,
-                        "origin_warehouse_id": wh_id,
-                        "destination_zone": inp.destination_zone,
-                        "name": cand["name"],
-                        "geometry": cand["coords"],
-                        "source": cand["source"],
-                        **eval_res,
-                    }
-                )
-
-            # Pick best feasible route (highest safety_score, then shortest ETA)
-            feasible = [r for r in scored if r["is_feasible"]]
-            feasible.sort(key=lambda r: (r["safety_score"], -r["eta_minutes"]), reverse=True)
-            chosen = feasible[0] if feasible else None
-
-            for r in scored:
-                r["is_selected"] = chosen is not None and r["id"] == chosen["id"]
-
-            persist_route_candidates(scored, operation_id=operation_id, now=now, db_path=db_path)
-
+            raw_candidates = await self._gather_depot_candidates(
+                wh, dest_lat, dest_lon, inp.destination_zone, cached_map, inp.allow_live_osrm, inp.timeout_seconds
+            )
+            scored, chosen = self._score_select_and_persist(
+                raw_candidates, wh_id, inp.destination_zone, inp.weather_hazard, flood_polys, closures, operation_id, now, db_path
+            )
             all_candidates.extend(scored)
             if chosen:
                 selected_by_wh[wh_id] = chosen
-                rejected_notes = [
-                    f"{r['name']} ({r['safety_score']}/100)" for r in scored if not r["is_selected"]
-                ]
+                rejected_notes = [f"{r['name']} ({r['safety_score']}/100)" for r in scored if not r["is_selected"]]
                 route_reasons.append(
                     f"{wh_id}->{inp.destination_zone} selected {chosen['name']} "
                     f"[{chosen['safety_level']} {chosen['safety_score']}/100, {chosen['distance_km']} km, {chosen['eta_minutes']} min]"
@@ -298,7 +276,10 @@ class RouteAgent(BaseAgent):
             target_agent="Orchestrator",
             operation_id=operation_id,
             payload={
-                "selected_routes": {k: {"id": v["id"], "name": v["name"], "safety_score": v["safety_score"], "safety_level": v["safety_level"]} for k, v in selected_by_wh.items()},
+                "selected_routes": {
+                    k: {"id": v["id"], "name": v["name"], "safety_score": v["safety_score"], "safety_level": v["safety_level"]}
+                    for k, v in selected_by_wh.items()
+                },
                 "candidates_evaluated": len(all_candidates),
             },
             reasoning=" | ".join(route_reasons),
@@ -317,6 +298,39 @@ class RouteAgent(BaseAgent):
                 "all_feasible": all_ok,
             },
         }
+
+    async def _gather_depot_candidates(
+        self,
+        wh: Dict[str, Any],
+        dest_lat: float,
+        dest_lon: float,
+        destination_zone: str,
+        cached_map: Dict[str, List[Dict[str, Any]]],
+        allow_live_osrm: bool,
+        timeout_seconds: float,
+    ) -> List[Dict[str, Any]]:
+        """Collect OSRM live routes, bundled corridor alternatives, or straight-line fallback."""
+        key = f"{wh['id']}->{destination_zone}"
+        raw_candidates: List[Dict[str, Any]] = []
+        if allow_live_osrm:
+            osrm_routes = await self._fetch_osrm(wh["lat"], wh["lon"], dest_lat, dest_lon, timeout_seconds=timeout_seconds)
+            for idx, coords in enumerate(osrm_routes):
+                raw_candidates.append({"name": f"OSRM-Live-{idx + 1}", "coords": coords, "source": "OSRM_LIVE"})
+
+        for c in cached_map.get(key, []):
+            raw_candidates.append({"name": c["name"], "coords": c["coords"], "source": "CACHED_CORRIDOR"})
+
+        if not raw_candidates:
+            mid_lat = 0.5 * (wh["lat"] + dest_lat) + 0.018
+            mid_lon = 0.5 * (wh["lon"] + dest_lon) + 0.018
+            raw_candidates.append(
+                {
+                    "name": f"{wh['id']}->{destination_zone} Detour Fallback",
+                    "coords": [[wh["lat"], wh["lon"]], [mid_lat, mid_lon], [dest_lat, dest_lon]],
+                    "source": "FALLBACK_GRAPH",
+                }
+            )
+        return raw_candidates
 
     async def re_evaluate(
         self,
@@ -338,7 +352,6 @@ class RouteAgent(BaseAgent):
             hazards = [dict(r) for r in conn.execute("SELECT * FROM road_hazards WHERE is_active = 1").fetchall()]
 
         flood_polys, closures = split_active_hazards(hazards)
-
         dest_lat, dest_lon = zone_row["center_lat"], zone_row["center_lon"]
         candidates: List[Dict[str, Any]] = []
 
@@ -347,15 +360,12 @@ class RouteAgent(BaseAgent):
             for idx, coords in enumerate(osrm_routes):
                 candidates.append({"name": f"OSRM-Reroute-{idx + 1}", "coords": coords, "source": "OSRM_LIVE"})
 
-        # Build dynamic reroute candidates starting at current vehicle position and joining safe waypoints
         key = f"{origin_warehouse_id}->{destination_zone}"
-        for idx, c in enumerate(cached_map.get(key, [])):
-            # Stitch vehicle current position into the tail waypoints of each corridor
+        for c in cached_map.get(key, []):
             tail = c["coords"][1:] if len(c["coords"]) > 2 else c["coords"]
             stitched = [[round(origin_lat, 6), round(origin_lon, 6)]] + tail
             candidates.append({"name": f"Reroute-{c['name']}", "coords": stitched, "source": "REROUTE_CORRIDOR"})
 
-        # Add clean outer-east & outer-west emergency bypass arcs from current position
         candidates.append(
             {
                 "name": "Eastern-Outer-Bypass",
@@ -376,37 +386,11 @@ class RouteAgent(BaseAgent):
             }
         )
 
-        min_dist = min(polyline_length_km(c["coords"]) for c in candidates)
-        scored: List[Dict[str, Any]] = []
         now = datetime.now(timezone.utc).isoformat()
-        for cand in candidates:
-            ev = score_route_candidate(cand["coords"], weather_hazard, flood_polys, closures, min_dist)
-            scored.append(
-                {
-                    "id": str(uuid.uuid4()),
-                    "operation_id": operation_id,
-                    "origin_warehouse_id": origin_warehouse_id,
-                    "destination_zone": destination_zone,
-                    "name": cand["name"],
-                    "geometry": cand["coords"],
-                    "source": cand["source"],
-                    **ev,
-                }
-            )
-
-        feasible = [r for r in scored if r["is_feasible"]]
-        feasible.sort(key=lambda r: (r["safety_score"], -r["eta_minutes"]), reverse=True)
-        chosen = feasible[0] if feasible else None
-
-        for r in scored:
-            r["is_selected"] = chosen is not None and r["id"] == chosen["id"]
-        persist_route_candidates(scored, operation_id=operation_id, now=now, db_path=db_path)
-
-        return {
-            "selected_route": chosen,
-            "candidates": scored,
-            "all_blocked": chosen is None,
-        }
+        scored, chosen = self._score_select_and_persist(
+            candidates, origin_warehouse_id, destination_zone, weather_hazard, flood_polys, closures, operation_id, now, db_path
+        )
+        return {"selected_route": chosen, "candidates": scored, "all_blocked": chosen is None}
 
     async def _fetch_osrm(
         self, lat1: float, lon1: float, lat2: float, lon2: float, timeout_seconds: float = 4.0

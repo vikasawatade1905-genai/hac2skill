@@ -539,6 +539,105 @@ SEED_WEATHER = [
 ]
 
 
+def _insert_zones_and_depots(conn, now: str) -> None:
+    """Insert Bengaluru & Hyderabad zones, depot warehouses, and initial stock levels."""
+    for z in ZONES:
+        conn.execute(
+            """
+            INSERT INTO zones (id, code, name, center_lat, center_lon, population, shelters_json, flood_polygon_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                z["id"],
+                z["code"],
+                z["name"],
+                z["center_lat"],
+                z["center_lon"],
+                z["population"],
+                json.dumps(z["shelters"]),
+                json.dumps(z["flood_polygon"]),
+            ),
+        )
+
+    for wh in WAREHOUSES:
+        conn.execute(
+            """
+            INSERT INTO warehouses (id, name, zone_code, lat, lon, capacity_units, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
+            """,
+            (wh["id"], wh["name"], wh["zone_code"], wh["lat"], wh["lon"], wh["capacity_units"], now),
+        )
+
+    for wh_id, items in INVENTORY_STOCK.items():
+        for cat, (qty, min_thresh) in items.items():
+            name, unit = ITEM_META[cat]
+            conn.execute(
+                """
+                INSERT INTO inventory_items
+                    (id, warehouse_id, category, item_name, unit, on_hand, reserved, min_threshold, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
+                """,
+                (f"{wh_id}-{cat}", wh_id, cat, name, unit, qty, min_thresh, now),
+            )
+
+
+def _insert_fleet_hazards_weather(conn, now: str) -> None:
+    """Insert seeded fleet vehicles, pre-seeded road hazards, and baseline weather cache."""
+    for v in VEHICLES:
+        conn.execute(
+            """
+            INSERT INTO vehicles
+                (id, name, callsign, vehicle_type, capacity_units, cargo_compatibility_json,
+                 current_lat, current_lon, home_warehouse_id, status, assigned_order_id, speed_kmh, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'IDLE', NULL, ?, ?)
+            """,
+            (
+                v["id"],
+                v["name"],
+                v["callsign"],
+                v["vehicle_type"],
+                v["capacity_units"],
+                json.dumps(v["cargo_compatibility"]),
+                v["lat"],
+                v["lon"],
+                v["home_warehouse_id"],
+                v["speed_kmh"],
+                now,
+            ),
+        )
+
+    for haz in PRE_SEEDED_HAZARDS:
+        conn.execute(
+            """
+            INSERT INTO road_hazards
+                (id, name, hazard_type, severity, is_active, geometry_json, lat, lon, radius_km, description, created_at)
+            VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                haz["id"],
+                haz["name"],
+                haz["hazard_type"],
+                haz["severity"],
+                json.dumps(haz["geometry"]),
+                haz["lat"],
+                haz["lon"],
+                haz["radius_km"],
+                haz["description"],
+                now,
+            ),
+        )
+
+    for zc, loc, temp, precip, wind, hl, reason, src in SEED_WEATHER:
+        conn.execute(
+            """
+            INSERT INTO weather_cache
+                (zone_code, location, temperature, precipitation, wind_speed, hazard_level, reasoning, source, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (zc, loc, temp, precip, wind, hl, reason, src, now),
+        )
+
+
 def seed_database(db_path: str | None = None, force: bool = False) -> None:
     """Seed the database idempotently (or wipe and re-seed when force=True)."""
     init_db(db_path)
@@ -555,98 +654,8 @@ def seed_database(db_path: str | None = None, force: bool = False) -> None:
 
     now = datetime.now(timezone.utc).isoformat()
     with transaction(db_path) as conn:
-        for z in ZONES:
-            conn.execute(
-                """
-                INSERT INTO zones (id, code, name, center_lat, center_lon, population, shelters_json, flood_polygon_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    z["id"],
-                    z["code"],
-                    z["name"],
-                    z["center_lat"],
-                    z["center_lon"],
-                    z["population"],
-                    json.dumps(z["shelters"]),
-                    json.dumps(z["flood_polygon"]),
-                ),
-            )
-
-        for wh in WAREHOUSES:
-            conn.execute(
-                """
-                INSERT INTO warehouses (id, name, zone_code, lat, lon, capacity_units, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
-                """,
-                (wh["id"], wh["name"], wh["zone_code"], wh["lat"], wh["lon"], wh["capacity_units"], now),
-            )
-
-        for wh_id, items in INVENTORY_STOCK.items():
-            for cat, (qty, min_thresh) in items.items():
-                name, unit = ITEM_META[cat]
-                conn.execute(
-                    """
-                    INSERT INTO inventory_items
-                        (id, warehouse_id, category, item_name, unit, on_hand, reserved, min_threshold, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
-                    """,
-                    (f"{wh_id}-{cat}", wh_id, cat, name, unit, qty, min_thresh, now),
-                )
-
-        for v in VEHICLES:
-            conn.execute(
-                """
-                INSERT INTO vehicles
-                    (id, name, callsign, vehicle_type, capacity_units, cargo_compatibility_json,
-                     current_lat, current_lon, home_warehouse_id, status, assigned_order_id, speed_kmh, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'IDLE', NULL, ?, ?)
-                """,
-                (
-                    v["id"],
-                    v["name"],
-                    v["callsign"],
-                    v["vehicle_type"],
-                    v["capacity_units"],
-                    json.dumps(v["cargo_compatibility"]),
-                    v["lat"],
-                    v["lon"],
-                    v["home_warehouse_id"],
-                    v["speed_kmh"],
-                    now,
-                ),
-            )
-
-        for haz in PRE_SEEDED_HAZARDS:
-            conn.execute(
-                """
-                INSERT INTO road_hazards
-                    (id, name, hazard_type, severity, is_active, geometry_json, lat, lon, radius_km, description, created_at)
-                VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    haz["id"],
-                    haz["name"],
-                    haz["hazard_type"],
-                    haz["severity"],
-                    json.dumps(haz["geometry"]),
-                    haz["lat"],
-                    haz["lon"],
-                    haz["radius_km"],
-                    haz["description"],
-                    now,
-                ),
-            )
-
-        for zc, loc, temp, precip, wind, hl, reason, src in SEED_WEATHER:
-            conn.execute(
-                """
-                INSERT INTO weather_cache
-                    (zone_code, location, temperature, precipitation, wind_speed, hazard_level, reasoning, source, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (zc, loc, temp, precip, wind, hl, reason, src, now),
-            )
+        _insert_zones_and_depots(conn, now)
+        _insert_fleet_hazards_weather(conn, now)
 
         conn.execute(
             "INSERT OR REPLACE INTO app_runtime_config (key, value) VALUES ('auto_dispatch', ?)",

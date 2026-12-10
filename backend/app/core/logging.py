@@ -11,6 +11,7 @@ class JsonFormatter(logging.Formatter):
     """Formats log records as single-line structured JSON."""
 
     def format(self, record: logging.LogRecord) -> str:
+        """Serialize log record and optional exception into a JSON line."""
         payload: dict[str, Any] = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "level": record.levelname,

@@ -68,6 +68,7 @@ def get_zones(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
 
 
 def get_warehouses(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Return all warehouses with nested inventory items and total available counts."""
     with get_connection(db_path) as conn:
         wh_rows = conn.execute("SELECT * FROM warehouses ORDER BY id").fetchall()
         inv_rows = conn.execute("SELECT * FROM inventory_items ORDER BY warehouse_id, category").fetchall()
@@ -104,6 +105,7 @@ def get_warehouses(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
 
 
 def get_inventory(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Return flat inventory rows joined with warehouse metadata and low-stock flags."""
     with get_connection(db_path) as conn:
         rows = conn.execute(
             """
@@ -134,6 +136,7 @@ def get_inventory(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
 
 
 def get_vehicles(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Return all fleet vehicles with parsed cargo compatibility lists."""
     with get_connection(db_path) as conn:
         rows = conn.execute("SELECT * FROM vehicles ORDER BY id").fetchall()
     return [
@@ -157,6 +160,7 @@ def get_vehicles(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
 
 
 def get_hazards(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Return active flood polygons and road closure hazards."""
     with get_connection(db_path) as conn:
         rows = conn.execute("SELECT * FROM road_hazards WHERE is_active = 1 ORDER BY created_at DESC").fetchall()
     return [
@@ -178,12 +182,14 @@ def get_hazards(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
 
 
 def get_weather(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Return cached or live weather telemetry rows ordered by zone code."""
     with get_connection(db_path) as conn:
         rows = conn.execute("SELECT * FROM weather_cache ORDER BY zone_code").fetchall()
     return [dict(r) for r in rows]
 
 
 def get_requests(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Return relief requests with parsed decision traces and plans."""
     with get_connection(db_path) as conn:
         rows = conn.execute("SELECT * FROM relief_requests ORDER BY created_at DESC").fetchall()
     return [
@@ -211,6 +217,7 @@ def get_requests(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
 
 
 def get_deliveries(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Return delivery orders joined with shipment legs and selected route geometries."""
     with get_connection(db_path) as conn:
         orders = conn.execute("SELECT * FROM delivery_orders ORDER BY created_at DESC").fetchall()
         legs = conn.execute("SELECT * FROM shipment_legs ORDER BY id").fetchall()
@@ -277,6 +284,7 @@ def get_deliveries(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
 
 
 def get_routes(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Return recent evaluated route candidates ordered newest first."""
     with get_connection(db_path) as conn:
         rows = conn.execute("SELECT * FROM routes ORDER BY created_at DESC LIMIT 80").fetchall()
     return [
@@ -302,6 +310,7 @@ def get_routes(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
 
 
 def get_alerts(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Return recent emergency alerts ordered newest first."""
     with get_connection(db_path) as conn:
         rows = conn.execute("SELECT * FROM emergency_alerts ORDER BY created_at DESC LIMIT 100").fetchall()
     return [
@@ -320,6 +329,7 @@ def get_alerts(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
 
 
 def get_events(db_path: Optional[str] = None, limit: int = 120) -> List[Dict[str, Any]]:
+    """Return persisted EventLog entries up to limit."""
     with get_connection(db_path) as conn:
         rows = conn.execute("SELECT * FROM event_logs ORDER BY timestamp DESC LIMIT ?", (limit,)).fetchall()
     return [
@@ -338,6 +348,7 @@ def get_events(db_path: Optional[str] = None, limit: int = 120) -> List[Dict[str
 
 
 def get_agent_executions(db_path: Optional[str] = None, limit: int = 120) -> List[Dict[str, Any]]:
+    """Return persisted agent execution records ordered most recent first."""
     with get_connection(db_path) as conn:
         rows = conn.execute("SELECT * FROM agent_executions ORDER BY completed_at DESC LIMIT ?", (limit,)).fetchall()
     return [
@@ -371,6 +382,7 @@ AGENT_DEFINITIONS = [
 
 
 def get_agents_summary(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Aggregate latest status, reasoning, mode, and task count for each of the 7 agents."""
     cfg = get_runtime_config(db_path)
     default_mode = cfg["ai_mode"]
     with get_connection(db_path) as conn:

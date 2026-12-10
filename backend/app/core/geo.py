@@ -46,6 +46,7 @@ def point_in_polygon(lat: float, lon: float, polygon: Sequence[Sequence[float]])
 
 
 def _orientation(p: LatLon, q: LatLon, r: LatLon) -> int:
+    """Return orientation of ordered triplet (p, q, r): 0=collinear, 1=cw, 2=ccw."""
     val = (q[1] - p[1]) * (r[0] - q[0]) - (q[0] - p[0]) * (r[1] - q[1])
     if abs(val) < 1e-12:
         return 0
@@ -53,6 +54,7 @@ def _orientation(p: LatLon, q: LatLon, r: LatLon) -> int:
 
 
 def _on_segment(p: LatLon, q: LatLon, r: LatLon) -> bool:
+    """Return True if point q lies on bounding box of segment p-r."""
     return (
         min(p[0], r[0]) - 1e-12 <= q[0] <= max(p[0], r[0]) + 1e-12
         and min(p[1], r[1]) - 1e-12 <= q[1] <= max(p[1], r[1]) + 1e-12

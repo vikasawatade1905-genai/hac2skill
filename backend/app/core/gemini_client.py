@@ -31,6 +31,7 @@ async def propose_json(
         client = genai.Client(api_key=settings.GEMINI_API_KEY)
 
         def _call() -> str:
+            """Execute synchronous Gemini generate_content call inside a thread."""
             config = types.GenerateContentConfig(
                 response_mime_type="application/json",
                 temperature=0.2,
