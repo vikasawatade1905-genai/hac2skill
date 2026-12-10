@@ -1,9 +1,10 @@
 """Order & Dispatch Agent: pre-dispatch checklist, atomic order creation, approval, and completion."""
 
 import json
+import sqlite3
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from pydantic import BaseModel
 
 from app.agents.base import BaseAgent
@@ -39,6 +40,99 @@ class DispatchValidationError(Exception):
     """Raised when pre-dispatch deterministic safety checks fail."""
 
 
+def _verify_reservations(conn: sqlite3.Connection, operation_id: str, allocations: Dict[str, Dict[str, int]]) -> None:
+    """Verify active stock reservations cover every warehouse item allocation."""
+    res_rows = conn.execute(
+        "SELECT warehouse_id, category, quantity FROM inventory_reservations WHERE operation_id = ? AND status = 'RESERVED'",
+        (operation_id,),
+    ).fetchall()
+    reserved_map: Dict[str, Dict[str, int]] = {}
+    for r in res_rows:
+        reserved_map.setdefault(r["warehouse_id"], {})[r["category"]] = (
+            reserved_map.get(r["warehouse_id"], {}).get(r["category"], 0) + r["quantity"]
+        )
+    for wh_id, items in allocations.items():
+        for cat, qty in items.items():
+            if reserved_map.get(wh_id, {}).get(cat, 0) < qty:
+                raise DispatchValidationError(
+                    f"Pre-dispatch check failed: insufficient reservation at {wh_id} for {cat} (need {qty})."
+                )
+
+
+def _prepare_validated_legs(
+    conn: sqlite3.Connection,
+    inp: DispatchInput,
+) -> Tuple[List[Dict[str, Any]], float]:
+    """Validate route feasibility, vehicle availability, and capacity for every leg."""
+    max_eta = 0.0
+    leg_records: List[Dict[str, Any]] = []
+    for wh_id, items in inp.allocations.items():
+        route = inp.selected_routes.get(wh_id)
+        if not route:
+            raise DispatchValidationError(f"No route selected for warehouse {wh_id}.")
+        route_row = conn.execute("SELECT * FROM routes WHERE id = ?", (route["id"],)).fetchone()
+        if not route_row or not route_row["is_feasible"]:
+            raise DispatchValidationError(f"Route {route['id']} from {wh_id} is not feasible.")
+
+        veh_info = inp.vehicle_assignments.get(wh_id)
+        if not veh_info:
+            raise DispatchValidationError(f"No vehicle assigned for warehouse {wh_id}.")
+        v_row = conn.execute("SELECT * FROM vehicles WHERE id = ?", (veh_info["vehicle_id"],)).fetchone()
+        if not v_row or v_row["status"] != VehicleStatus.IDLE.value or v_row["assigned_order_id"] is not None:
+            raise DispatchValidationError(
+                f"Vehicle {veh_info['vehicle_id']} is not free (status={v_row['status'] if v_row else 'MISSING'})."
+            )
+        total_units = sum(items.values())
+        if v_row["capacity_units"] < total_units:
+            raise DispatchValidationError(
+                f"Vehicle {v_row['id']} capacity {v_row['capacity_units']} < cargo {total_units}."
+            )
+
+        eta = float(route_row["eta_minutes"])
+        max_eta = max(max_eta, eta)
+        wh_row = conn.execute("SELECT lat, lon FROM warehouses WHERE id = ?", (wh_id,)).fetchone()
+        leg_records.append(
+            {
+                "id": f"LEG-{str(uuid.uuid4())[:8].upper()}",
+                "wh_id": wh_id,
+                "vehicle_id": v_row["id"],
+                "route_id": route_row["id"],
+                "items": items,
+                "lat": wh_row["lat"],
+                "lon": wh_row["lon"],
+                "eta": eta,
+            }
+        )
+    return leg_records, max_eta
+
+
+def _consume_leg_inventory(
+    conn: sqlite3.Connection,
+    operation_id: str,
+    warehouse_id: str,
+    items: Dict[str, int],
+    now: str,
+) -> None:
+    """Decrement on_hand and reserved quantities and mark reservations CONSUMED."""
+    for cat, qty in items.items():
+        conn.execute(
+            """
+            UPDATE inventory_items
+            SET on_hand = MAX(0, on_hand - ?), reserved = MAX(0, reserved - ?), updated_at = ?
+            WHERE warehouse_id = ? AND category = ?
+            """,
+            (qty, qty, now, warehouse_id, cat),
+        )
+        conn.execute(
+            """
+            UPDATE inventory_reservations
+            SET status = 'CONSUMED', updated_at = ?
+            WHERE operation_id = ? AND warehouse_id = ? AND category = ? AND status = 'RESERVED'
+            """,
+            (now, operation_id, warehouse_id, cat),
+        )
+
+
 class DispatchAgent(BaseAgent):
     agent_name = "DispatchAgent"
 
@@ -47,11 +141,8 @@ class DispatchAgent(BaseAgent):
         inp = payload if isinstance(payload, DispatchInput) else DispatchInput.model_validate(payload)
         now = datetime.now(timezone.utc).isoformat()
         order_id = f"ORD-{operation_id[:8].upper()}"
-        created_legs: List[Dict[str, Any]] = []
-        checklist_notes: List[str] = []
 
         with transaction(db_path) as conn:
-            # 1) Idempotency / duplicate-dispatch check
             existing = conn.execute(
                 "SELECT id, status FROM delivery_orders WHERE idempotency_key = ? OR operation_id = ?",
                 (operation_id, operation_id),
@@ -61,67 +152,12 @@ class DispatchAgent(BaseAgent):
                     f"Order {existing['id']} already exists for operation {operation_id} (status={existing['status']})."
                 )
 
-            # 2) Validate stock reservations exist for every warehouse leg
-            res_rows = conn.execute(
-                "SELECT warehouse_id, category, quantity FROM inventory_reservations WHERE operation_id = ? AND status = 'RESERVED'",
-                (operation_id,),
-            ).fetchall()
-            reserved_map: Dict[str, Dict[str, int]] = {}
-            for r in res_rows:
-                reserved_map.setdefault(r["warehouse_id"], {})[r["category"]] = (
-                    reserved_map.get(r["warehouse_id"], {}).get(r["category"], 0) + r["quantity"]
-                )
-
-            for wh_id, items in inp.allocations.items():
-                for cat, qty in items.items():
-                    if reserved_map.get(wh_id, {}).get(cat, 0) < qty:
-                        raise DispatchValidationError(
-                            f"Pre-dispatch check failed: insufficient reservation at {wh_id} for {cat} (need {qty})."
-                        )
-            checklist_notes.append("Stock reservations verified")
-
-            # 3) Validate routes are feasible & vehicles are IDLE and have capacity
-            max_eta = 0.0
-            leg_records: List[Dict[str, Any]] = []
-            for wh_id, items in inp.allocations.items():
-                route = inp.selected_routes.get(wh_id)
-                if not route:
-                    raise DispatchValidationError(f"No route selected for warehouse {wh_id}.")
-                route_row = conn.execute("SELECT * FROM routes WHERE id = ?", (route["id"],)).fetchone()
-                if not route_row or not route_row["is_feasible"]:
-                    raise DispatchValidationError(f"Route {route['id']} from {wh_id} is not feasible.")
-
-                veh_info = inp.vehicle_assignments.get(wh_id)
-                if not veh_info:
-                    raise DispatchValidationError(f"No vehicle assigned for warehouse {wh_id}.")
-                v_row = conn.execute("SELECT * FROM vehicles WHERE id = ?", (veh_info["vehicle_id"],)).fetchone()
-                if not v_row or v_row["status"] != VehicleStatus.IDLE.value or v_row["assigned_order_id"] is not None:
-                    raise DispatchValidationError(
-                        f"Vehicle {veh_info['vehicle_id']} is not free (status={v_row['status'] if v_row else 'MISSING'})."
-                    )
-                total_units = sum(items.values())
-                if v_row["capacity_units"] < total_units:
-                    raise DispatchValidationError(
-                        f"Vehicle {v_row['id']} capacity {v_row['capacity_units']} < cargo {total_units}."
-                    )
-
-                eta = float(route_row["eta_minutes"])
-                max_eta = max(max_eta, eta)
-                wh_row = conn.execute("SELECT lat, lon FROM warehouses WHERE id = ?", (wh_id,)).fetchone()
-                leg_records.append(
-                    {
-                        "id": f"LEG-{str(uuid.uuid4())[:8].upper()}",
-                        "wh_id": wh_id,
-                        "vehicle_id": v_row["id"],
-                        "route_id": route_row["id"],
-                        "items": items,
-                        "lat": wh_row["lat"],
-                        "lon": wh_row["lon"],
-                        "eta": eta,
-                    }
-                )
-
-            checklist_notes.append(f"All {len(leg_records)} vehicle(s) & feasible route(s) verified")
+            _verify_reservations(conn, operation_id, inp.allocations)
+            leg_records, max_eta = _prepare_validated_legs(conn, inp)
+            checklist_notes = [
+                "Stock reservations verified",
+                f"All {len(leg_records)} vehicle(s) & feasible route(s) verified",
+            ]
 
             order_status = OrderStatus.IN_TRANSIT.value if inp.auto_dispatch else OrderStatus.PENDING_APPROVAL.value
             leg_status = LegStatus.EN_ROUTE.value if inp.auto_dispatch else LegStatus.PENDING.value
@@ -147,7 +183,6 @@ class DispatchAgent(BaseAgent):
             )
 
             for leg in leg_records:
-                # Atomic exclusive vehicle lock
                 cur = conn.execute(
                     """
                     UPDATE vehicles
@@ -182,13 +217,41 @@ class DispatchAgent(BaseAgent):
                         now if inp.auto_dispatch else None,
                     ),
                 )
-                created_legs.append(leg)
 
             conn.execute(
                 "UPDATE relief_requests SET status = ?, updated_at = ? WHERE id = ?",
                 ("IN_PROGRESS" if inp.auto_dispatch else "PENDING_APPROVAL", now, inp.request_id),
             )
 
+        await self._publish_dispatch_events(
+            operation_id, order_id, order_status, leg_records, checklist_notes, max_eta, inp.auto_dispatch, db_path
+        )
+
+        return {
+            "status": AgentStatus.COMPLETED,
+            "mode": AgentMode.FALLBACK,
+            "confidence": 1.0,
+            "reasoning": f"Order {order_id} ({order_status}) created with {len(leg_records)} leg(s).",
+            "output": {
+                "order_id": order_id,
+                "order_status": order_status,
+                "legs": leg_records,
+                "total_eta_minutes": round(max_eta, 1),
+            },
+        }
+
+    async def _publish_dispatch_events(
+        self,
+        operation_id: str,
+        order_id: str,
+        order_status: str,
+        created_legs: List[Dict[str, Any]],
+        checklist_notes: List[str],
+        max_eta: float,
+        auto_dispatch: bool,
+        db_path: Optional[str],
+    ) -> None:
+        """Publish DELIVERY_CREATED, VEHICLE_ASSIGNED, and optional DELIVERY_DISPATCHED events."""
         await event_bus.publish(
             event_type=EventType.DELIVERY_CREATED,
             source_agent=self.agent_name,
@@ -198,7 +261,6 @@ class DispatchAgent(BaseAgent):
             reasoning=f"Created order {order_id} with {len(created_legs)} shipment leg(s). Checklist: {', '.join(checklist_notes)}.",
             db_path=db_path,
         )
-
         for leg in created_legs:
             await event_bus.publish(
                 event_type=EventType.VEHICLE_ASSIGNED,
@@ -209,8 +271,7 @@ class DispatchAgent(BaseAgent):
                 reasoning=f"Locked {leg['vehicle_id']} to {order_id} leg from {leg['wh_id']} (ETA {leg['eta']} min).",
                 db_path=db_path,
             )
-
-        if inp.auto_dispatch:
+        if auto_dispatch:
             await event_bus.publish(
                 event_type=EventType.DELIVERY_DISPATCHED,
                 source_agent=self.agent_name,
@@ -220,19 +281,6 @@ class DispatchAgent(BaseAgent):
                 reasoning=f"Auto-dispatched {order_id} immediately; MonitoringAgent watching active corridors.",
                 db_path=db_path,
             )
-
-        return {
-            "status": AgentStatus.COMPLETED,
-            "mode": AgentMode.FALLBACK,
-            "confidence": 1.0,
-            "reasoning": f"Order {order_id} ({order_status}) created with {len(created_legs)} leg(s).",
-            "output": {
-                "order_id": order_id,
-                "order_status": order_status,
-                "legs": created_legs,
-                "total_eta_minutes": round(max_eta, 1),
-            },
-        }
 
 
 async def approve_order(order_id: str, db_path: Optional[str] = None) -> Dict[str, Any]:
@@ -249,18 +297,9 @@ async def approve_order(order_id: str, db_path: Optional[str] = None) -> Dict[st
             "UPDATE delivery_orders SET status = ?, requires_approval = 0 WHERE id = ?",
             (OrderStatus.IN_TRANSIT.value, order_id),
         )
-        conn.execute(
-            "UPDATE shipment_legs SET status = 'EN_ROUTE', started_at = ? WHERE order_id = ?",
-            (now, order_id),
-        )
-        conn.execute(
-            "UPDATE vehicles SET status = 'EN_ROUTE', updated_at = ? WHERE assigned_order_id = ?",
-            (now, order_id),
-        )
-        conn.execute(
-            "UPDATE relief_requests SET status = 'IN_PROGRESS', updated_at = ? WHERE id = ?",
-            (now, order["request_id"]),
-        )
+        conn.execute("UPDATE shipment_legs SET status = 'EN_ROUTE', started_at = ? WHERE order_id = ?", (now, order_id))
+        conn.execute("UPDATE vehicles SET status = 'EN_ROUTE', updated_at = ? WHERE assigned_order_id = ?", (now, order_id))
+        conn.execute("UPDATE relief_requests SET status = 'IN_PROGRESS', updated_at = ? WHERE id = ?", (now, order["request_id"]))
         op_id = order["operation_id"]
 
     await event_bus.publish(
@@ -285,22 +324,10 @@ async def reject_order(order_id: str, reason: str = "Rejected by operator", db_p
         if order["status"] not in (OrderStatus.PENDING_APPROVAL.value, OrderStatus.PAUSED.value):
             raise DuplicateDispatchError(f"Order {order_id} cannot be rejected (status={order['status']}).")
 
-        conn.execute(
-            "UPDATE delivery_orders SET status = ?, reasoning = ? WHERE id = ?",
-            (OrderStatus.REJECTED.value, reason, order_id),
-        )
-        conn.execute(
-            "UPDATE shipment_legs SET status = 'FAILED' WHERE order_id = ?",
-            (order_id,),
-        )
-        conn.execute(
-            "UPDATE vehicles SET status = 'IDLE', assigned_order_id = NULL, updated_at = ? WHERE assigned_order_id = ?",
-            (now, order_id),
-        )
-        conn.execute(
-            "UPDATE relief_requests SET status = 'REJECTED', updated_at = ? WHERE id = ?",
-            (now, order["request_id"]),
-        )
+        conn.execute("UPDATE delivery_orders SET status = ?, reasoning = ? WHERE id = ?", (OrderStatus.REJECTED.value, reason, order_id))
+        conn.execute("UPDATE shipment_legs SET status = 'FAILED' WHERE order_id = ?", (order_id,))
+        conn.execute("UPDATE vehicles SET status = 'IDLE', assigned_order_id = NULL, updated_at = ? WHERE assigned_order_id = ?", (now, order_id))
+        conn.execute("UPDATE relief_requests SET status = 'REJECTED', updated_at = ? WHERE id = ?", (now, order["request_id"]))
         op_id = order["operation_id"]
 
     release_reservations(op_id, db_path=db_path)
@@ -340,60 +367,25 @@ async def complete_leg_if_arrived(leg_id: str, db_path: Optional[str] = None) ->
         items = json.loads(leg["items_json"])
 
         conn.execute(
-            """
-            UPDATE shipment_legs
-            SET status = 'COMPLETED', progress_pct = 100.0, eta_minutes = 0.0, completed_at = ?
-            WHERE id = ?
-            """,
+            "UPDATE shipment_legs SET status = 'COMPLETED', progress_pct = 100.0, eta_minutes = 0.0, completed_at = ? WHERE id = ?",
             (now, leg_id),
         )
-        # Free vehicle
-        conn.execute(
-            "UPDATE vehicles SET status = 'IDLE', assigned_order_id = NULL, updated_at = ? WHERE id = ?",
-            (now, vehicle_id),
-        )
-        # Consume reservations and decrement on_hand for this warehouse leg
-        for cat, qty in items.items():
-            conn.execute(
-                """
-                UPDATE inventory_items
-                SET on_hand = MAX(0, on_hand - ?), reserved = MAX(0, reserved - ?), updated_at = ?
-                WHERE warehouse_id = ? AND category = ?
-                """,
-                (qty, qty, now, leg["warehouse_id"], cat),
-            )
-            conn.execute(
-                """
-                UPDATE inventory_reservations
-                SET status = 'CONSUMED', updated_at = ?
-                WHERE operation_id = ? AND warehouse_id = ? AND category = ? AND status = 'RESERVED'
-                """,
-                (now, op_id, leg["warehouse_id"], cat),
-            )
+        conn.execute("UPDATE vehicles SET status = 'IDLE', assigned_order_id = NULL, updated_at = ? WHERE id = ?", (now, vehicle_id))
+        _consume_leg_inventory(conn, op_id, leg["warehouse_id"], items, now)
 
-        # Check if all legs for order are now completed
         remaining = conn.execute(
             "SELECT COUNT(*) FROM shipment_legs WHERE order_id = ? AND status != 'COMPLETED'",
             (order_id,),
         ).fetchone()[0]
         if remaining == 0:
             order_completed = True
-            conn.execute(
-                "UPDATE delivery_orders SET status = 'COMPLETED', completed_at = ? WHERE id = ?",
-                (now, order_id),
-            )
+            conn.execute("UPDATE delivery_orders SET status = 'COMPLETED', completed_at = ? WHERE id = ?", (now, order_id))
             order_row = conn.execute("SELECT request_id FROM delivery_orders WHERE id = ?", (order_id,)).fetchone()
             if order_row:
-                conn.execute(
-                    "UPDATE relief_requests SET status = 'COMPLETED', updated_at = ? WHERE id = ?",
-                    (now, order_row["request_id"]),
-                )
+                conn.execute("UPDATE relief_requests SET status = 'COMPLETED', updated_at = ? WHERE id = ?", (now, order_row["request_id"]))
                 req_row = conn.execute("SELECT disaster_id FROM relief_requests WHERE id = ?", (order_row["request_id"],)).fetchone()
                 if req_row:
-                    conn.execute(
-                        "UPDATE disaster_events SET status = 'RESOLVED' WHERE id = ?",
-                        (req_row["disaster_id"],),
-                    )
+                    conn.execute("UPDATE disaster_events SET status = 'RESOLVED' WHERE id = ?", (req_row["disaster_id"],))
 
     if order_completed:
         await event_bus.publish(
@@ -405,8 +397,6 @@ async def complete_leg_if_arrived(leg_id: str, db_path: Optional[str] = None) ->
             reasoning=f"Order {order_id} completed delivery to Zone {dest_zone}; inventory consumed and vehicles released.",
             db_path=db_path,
         )
-        # Create completion alert notification
-        alert_id = str(uuid.uuid4())
         with transaction(db_path) as conn:
             conn.execute(
                 """
@@ -415,7 +405,7 @@ async def complete_leg_if_arrived(leg_id: str, db_path: Optional[str] = None) ->
                 VALUES (?, ?, 'LOW', ?, ?, 'DispatchAgent', 0, ?)
                 """,
                 (
-                    alert_id,
+                    str(uuid.uuid4()),
                     op_id,
                     f"Delivery Completed: {order_id}",
                     f"All relief supplies for Zone {dest_zone} delivered safely. Fleet returned to IDLE.",

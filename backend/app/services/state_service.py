@@ -400,6 +400,36 @@ def get_agents_summary(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
     return summary
 
 
+def _compute_impact_metrics(
+    deliveries: List[Dict[str, Any]],
+    requests: List[Dict[str, Any]],
+    executions: List[Dict[str, Any]],
+    routes: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Compute real operational impact metrics alongside the documented manual baseline."""
+    rejected_routes_count = sum(1 for r in routes if not r["is_feasible"] or r["safety_level"] == "RED")
+    completed_durations_sec = []
+    for o in deliveries:
+        if o["completed_at"] and o["created_at"]:
+            with suppress(ValueError):
+                t0 = datetime.fromisoformat(o["created_at"])
+                t1 = datetime.fromisoformat(o["completed_at"])
+                completed_durations_sec.append(max(1.0, (t1 - t0).total_seconds()))
+
+    avg_swarm_plan_sec = round(sum(e["duration_ms"] for e in executions) / max(1, len(requests)) / 1000.0, 2) if requests else 0.0
+    ratios = [float(req["plan"]["coverage_pct"]) for req in requests if isinstance(req.get("plan"), dict) and "coverage_pct" in req["plan"]]
+    coverage_pct = round(sum(ratios) / len(ratios), 1) if ratios else 100.0
+
+    return {
+        "swarm_dispatch_time_sec": avg_swarm_plan_sec,
+        "manual_baseline_minutes": 45,
+        "manual_baseline_assumption": "Assumed manual phone/spreadsheet coordination baseline: 45 min per multi-depot dispatch",
+        "supply_coverage_pct": coverage_pct,
+        "unsafe_routes_rejected": rejected_routes_count,
+        "avg_delivery_duration_sec": round(sum(completed_durations_sec) / len(completed_durations_sec), 1) if completed_durations_sec else 0.0,
+    }
+
+
 def build_dashboard_state(db_path: Optional[str] = None) -> Dict[str, Any]:
     """Assemble KPI metrics, impact metrics vs manual baseline, and full state snapshot."""
     from app.services.simulation_service import simulation_controller
@@ -420,65 +450,22 @@ def build_dashboard_state(db_path: Optional[str] = None) -> Dict[str, Any]:
     executions = get_agent_executions(db_path)
 
     with get_connection(db_path) as conn:
-        disasters = [
-            dict(r)
-            for r in conn.execute("SELECT * FROM disaster_events ORDER BY created_at DESC").fetchall()
-        ]
-
-    active_disasters = sum(1 for d in disasters if d["status"] == "ACTIVE")
-    active_deliveries = sum(1 for o in deliveries if o["status"] in ("DISPATCHED", "IN_TRANSIT", "REROUTING", "PAUSED"))
-    completed_deliveries = sum(1 for o in deliveries if o["status"] == "COMPLETED")
-    available_vehicles = sum(1 for v in vehicles if v["status"] == "IDLE")
-    total_available_supplies = sum(i["available"] for i in inventory)
-    rejected_routes_count = sum(1 for r in routes if not r["is_feasible"] or r["safety_level"] == "RED")
-
-    # Real impact metrics + documented manual baseline assumption (45 min manual dispatch)
-    completed_durations_sec = []
-    for o in deliveries:
-        if o["completed_at"] and o["created_at"]:
-            with suppress(ValueError):
-                t0 = datetime.fromisoformat(o["created_at"])
-                t1 = datetime.fromisoformat(o["completed_at"])
-                completed_durations_sec.append(max(1.0, (t1 - t0).total_seconds()))
-
-    avg_swarm_plan_sec = round(
-        sum(e["duration_ms"] for e in executions) / max(1, len(requests)) / 1000.0, 2
-    ) if requests else 0.0
-
-    # Supply coverage across requests
-    coverage_pct = 100.0
-    if requests:
-        ratios = []
-        for req in requests:
-            plan = req.get("plan") or {}
-            if "coverage_pct" in plan:
-                ratios.append(float(plan["coverage_pct"]))
-        if ratios:
-            coverage_pct = round(sum(ratios) / len(ratios), 1)
+        disasters = [dict(r) for r in conn.execute("SELECT * FROM disaster_events ORDER BY created_at DESC").fetchall()]
 
     return {
         "config": cfg,
         "simulation": simulation_controller.get_state(),
         "kpis": {
-            "active_disasters": active_disasters,
+            "active_disasters": sum(1 for d in disasters if d["status"] == "ACTIVE"),
             "total_requests": len(requests),
-            "available_supplies": total_available_supplies,
-            "available_vehicles": available_vehicles,
+            "available_supplies": sum(i["available"] for i in inventory),
+            "available_vehicles": sum(1 for v in vehicles if v["status"] == "IDLE"),
             "total_vehicles": len(vehicles),
-            "active_deliveries": active_deliveries,
-            "completed_deliveries": completed_deliveries,
+            "active_deliveries": sum(1 for o in deliveries if o["status"] in ("DISPATCHED", "IN_TRANSIT", "REROUTING", "PAUSED")),
+            "completed_deliveries": sum(1 for o in deliveries if o["status"] == "COMPLETED"),
             "unacknowledged_alerts": sum(1 for a in alerts if not a["acknowledged"]),
         },
-        "impact_metrics": {
-            "swarm_dispatch_time_sec": avg_swarm_plan_sec,
-            "manual_baseline_minutes": 45,
-            "manual_baseline_assumption": "Assumed manual phone/spreadsheet coordination baseline: 45 min per multi-depot dispatch",
-            "supply_coverage_pct": coverage_pct,
-            "unsafe_routes_rejected": rejected_routes_count,
-            "avg_delivery_duration_sec": round(sum(completed_durations_sec) / len(completed_durations_sec), 1)
-            if completed_durations_sec
-            else 0.0,
-        },
+        "impact_metrics": _compute_impact_metrics(deliveries, requests, executions, routes),
         "zones": zones,
         "warehouses": warehouses,
         "inventory": inventory,
