@@ -1,8 +1,10 @@
 """FastAPI application entry point."""
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.agents.fleet_agent import fleet_loop
 from app.agents.monitoring_agent import monitoring_loop
@@ -54,6 +56,11 @@ def create_app() -> FastAPI:
     app.include_router(requests_router)
     app.include_router(operations_router)
     app.include_router(ws_router)
+
+    dist_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+    if dist_dir.exists():
+        app.mount("/", StaticFiles(directory=str(dist_dir), html=True), name="frontend")
+
     return app
 
 
