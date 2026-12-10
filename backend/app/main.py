@@ -4,8 +4,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.agents.fleet_agent import fleet_loop
+from app.agents.monitoring_agent import monitoring_loop
 from app.api.routes_dashboard import router as dashboard_router
 from app.api.routes_health import router as health_router
+from app.api.routes_operations import router as operations_router
+from app.api.routes_requests import router as requests_router
 from app.api.ws import router as ws_router
 from app.config import get_settings
 from app.core.logging import get_logger
@@ -16,10 +20,17 @@ logger = get_logger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Initialize database seed and cleanly tear down background services."""
+    """Initialize database seed, start supervised background loops, and shut down cleanly."""
     seed_database()
-    logger.info("AEGIS Swarm database initialized and seeded.")
-    yield
+    fleet_loop.start()
+    monitoring_loop.start()
+    logger.info("AEGIS Swarm initialized: database seeded, fleet & monitoring loops running.")
+    try:
+        yield
+    finally:
+        await monitoring_loop.stop()
+        await fleet_loop.stop()
+        logger.info("AEGIS Swarm background loops stopped.")
 
 
 def create_app() -> FastAPI:
@@ -40,6 +51,8 @@ def create_app() -> FastAPI:
 
     app.include_router(health_router)
     app.include_router(dashboard_router)
+    app.include_router(requests_router)
+    app.include_router(operations_router)
     app.include_router(ws_router)
     return app
 

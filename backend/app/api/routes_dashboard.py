@@ -118,11 +118,3 @@ async def api_update_settings(payload: SettingsUpdate) -> dict:
     cfg = update_runtime_config(auto_dispatch=payload.auto_dispatch, sim_speed=payload.sim_speed)
     await event_bus.broadcast_raw({"type": "STATE_SNAPSHOT", "data": build_dashboard_state()})
     return cfg
-
-
-@router.post("/demo/reset")
-async def api_demo_reset() -> dict:
-    reset_database()
-    snapshot = build_dashboard_state()
-    await event_bus.broadcast_raw({"type": "STATE_SNAPSHOT", "data": snapshot})
-    return {"status": "reset", "state": snapshot}

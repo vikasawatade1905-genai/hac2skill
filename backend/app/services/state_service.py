@@ -399,6 +399,8 @@ def get_agents_summary(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
 
 def build_dashboard_state(db_path: Optional[str] = None) -> Dict[str, Any]:
     """Assemble KPI metrics, impact metrics vs manual baseline, and full state snapshot."""
+    from app.services.simulation_service import simulation_controller
+
     cfg = get_runtime_config(db_path)
     zones = get_zones(db_path)
     warehouses = get_warehouses(db_path)
@@ -457,6 +459,7 @@ def build_dashboard_state(db_path: Optional[str] = None) -> Dict[str, Any]:
 
     return {
         "config": cfg,
+        "simulation": simulation_controller.get_state(),
         "kpis": {
             "active_disasters": active_disasters,
             "total_requests": len(requests),
