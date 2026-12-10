@@ -48,10 +48,11 @@ export function AlertsPage({ state, onRefresh }: { state: DashboardState; onRefr
               </div>
               {!al.acknowledged ? (
                 <button
+                  type="button"
                   onClick={() => handleAck(al.id)}
                   className="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/25 cursor-pointer flex items-center gap-1 shrink-0"
                 >
-                  <CheckCheck className="w-3.5 h-3.5" />
+                  <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
                   Acknowledge
                 </button>
               ) : (

@@ -87,11 +87,11 @@ export function CommandCentrePage({
       {/* Weather Strip */}
       <div className="rounded-xl border border-slate-800 bg-[#0d1424] p-3.5">
         <div className="flex items-center justify-between mb-2.5">
-          <div className="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-            <CloudRain className="w-4 h-4 text-cyan-400" />
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
+            <CloudRain className="w-4 h-4 text-cyan-400" aria-hidden="true" />
             Zone Weather Telemetry (Open-Meteo / Mock Fallback)
-          </div>
-          <span className="text-[11px] text-slate-500">
+          </h2>
+          <span className="text-[11px] text-slate-300">
             Weather hazard is distinct from simulated flood-zone road closures.
           </span>
         </div>

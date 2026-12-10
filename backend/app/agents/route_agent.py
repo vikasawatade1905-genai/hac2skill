@@ -1,18 +1,17 @@
 """Route Safety & Optimisation Agent: OSRM + cached corridors + hazard geometry scoring."""
 
 import json
-import os
 import uuid
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 import httpx
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from app.agents.base import BaseAgent
 from app.core.event_bus import event_bus
 from app.core.geo import (
-    haversine_km,
     polyline_intersects_closure,
     polyline_intersects_polygon,
     polyline_length_km,
@@ -24,11 +23,70 @@ OSRM_BASE = "https://router.project-osrm.org/route/v1/driving"
 CACHED_ROUTES_PATH = Path(__file__).resolve().parent.parent / "seed" / "cached_routes.json"
 
 
+@lru_cache(maxsize=1)
 def _load_cached_routes() -> Dict[str, List[Dict[str, Any]]]:
+    """Load and cache bundled Bengaluru + Hyderabad route corridors once per process."""
     if CACHED_ROUTES_PATH.exists():
         with open(CACHED_ROUTES_PATH, "r", encoding="utf-8") as f:
             return json.load(f)
     return {}
+
+
+def split_active_hazards(hazards: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Partition active road_hazards rows into (flood_polygons, road_closures)."""
+    flood_polys: List[Dict[str, Any]] = []
+    closures: List[Dict[str, Any]] = []
+    for h in hazards:
+        entry = {
+            "id": h["id"],
+            "name": h["name"],
+            "geometry": json.loads(h["geometry_json"]),
+            "lat": h["lat"],
+            "lon": h["lon"],
+            "radius_km": h["radius_km"],
+        }
+        if h["hazard_type"] == "FLOOD":
+            flood_polys.append(entry)
+        else:
+            closures.append(entry)
+    return flood_polys, closures
+
+
+def persist_route_candidates(
+    scored: List[Dict[str, Any]],
+    operation_id: str,
+    now: str,
+    db_path: Optional[str] = None,
+) -> None:
+    """Persist evaluated route candidates in a single atomic transaction."""
+    with transaction(db_path) as conn:
+        for r in scored:
+            conn.execute(
+                """
+                INSERT INTO routes
+                    (id, operation_id, origin_warehouse_id, destination_zone, geometry_json,
+                     distance_km, eta_minutes, safety_score, safety_level, is_feasible,
+                     source, penalties_json, reasoning, is_selected, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    r["id"],
+                    operation_id,
+                    r["origin_warehouse_id"],
+                    r["destination_zone"],
+                    json.dumps(r["geometry"]),
+                    r["distance_km"],
+                    r["eta_minutes"],
+                    r["safety_score"],
+                    r["safety_level"],
+                    1 if r["is_feasible"] else 0,
+                    r["source"],
+                    json.dumps(r["penalties"]),
+                    f"{r['name']}: {r['reasoning']}",
+                    1 if r["is_selected"] else 0,
+                    now,
+                ),
+            )
 
 
 class RouteInput(BaseModel):
@@ -144,22 +202,7 @@ class RouteAgent(BaseAgent):
             }
             hazards = [dict(r) for r in conn.execute("SELECT * FROM road_hazards WHERE is_active = 1").fetchall()]
 
-        flood_polys = []
-        closures = []
-        for h in hazards:
-            geom = json.loads(h["geometry_json"])
-            entry = {
-                "id": h["id"],
-                "name": h["name"],
-                "geometry": geom,
-                "lat": h["lat"],
-                "lon": h["lon"],
-                "radius_km": h["radius_km"],
-            }
-            if h["hazard_type"] == "FLOOD":
-                flood_polys.append(entry)
-            else:
-                closures.append(entry)
+        flood_polys, closures = split_active_hazards(hazards)
 
         dest_lat, dest_lon = zone_row["center_lat"], zone_row["center_lon"]
         selected_by_wh: Dict[str, Dict[str, Any]] = {}
@@ -230,35 +273,7 @@ class RouteAgent(BaseAgent):
             for r in scored:
                 r["is_selected"] = chosen is not None and r["id"] == chosen["id"]
 
-            # Persist all evaluated candidates so UI can show rejected dashed grey routes
-            with transaction(db_path) as conn:
-                for r in scored:
-                    conn.execute(
-                        """
-                        INSERT INTO routes
-                            (id, operation_id, origin_warehouse_id, destination_zone, geometry_json,
-                             distance_km, eta_minutes, safety_score, safety_level, is_feasible,
-                             source, penalties_json, reasoning, is_selected, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            r["id"],
-                            operation_id,
-                            r["origin_warehouse_id"],
-                            r["destination_zone"],
-                            json.dumps(r["geometry"]),
-                            r["distance_km"],
-                            r["eta_minutes"],
-                            r["safety_score"],
-                            r["safety_level"],
-                            1 if r["is_feasible"] else 0,
-                            r["source"],
-                            json.dumps(r["penalties"]),
-                            f"{r['name']}: {r['reasoning']}",
-                            1 if r["is_selected"] else 0,
-                            now,
-                        ),
-                    )
+            persist_route_candidates(scored, operation_id=operation_id, now=now, db_path=db_path)
 
             all_candidates.extend(scored)
             if chosen:
@@ -321,21 +336,7 @@ class RouteAgent(BaseAgent):
                 raise ValueError(f"Unknown destination zone {destination_zone}")
             hazards = [dict(r) for r in conn.execute("SELECT * FROM road_hazards WHERE is_active = 1").fetchall()]
 
-        flood_polys = []
-        closures = []
-        for h in hazards:
-            entry = {
-                "id": h["id"],
-                "name": h["name"],
-                "geometry": json.loads(h["geometry_json"]),
-                "lat": h["lat"],
-                "lon": h["lon"],
-                "radius_km": h["radius_km"],
-            }
-            if h["hazard_type"] == "FLOOD":
-                flood_polys.append(entry)
-            else:
-                closures.append(entry)
+        flood_polys, closures = split_active_hazards(hazards)
 
         dest_lat, dest_lon = zone_row["center_lat"], zone_row["center_lon"]
         candidates: List[Dict[str, Any]] = []
@@ -396,35 +397,9 @@ class RouteAgent(BaseAgent):
         feasible.sort(key=lambda r: (r["safety_score"], -r["eta_minutes"]), reverse=True)
         chosen = feasible[0] if feasible else None
 
-        with transaction(db_path) as conn:
-            for r in scored:
-                r["is_selected"] = chosen is not None and r["id"] == chosen["id"]
-                conn.execute(
-                    """
-                    INSERT INTO routes
-                        (id, operation_id, origin_warehouse_id, destination_zone, geometry_json,
-                         distance_km, eta_minutes, safety_score, safety_level, is_feasible,
-                         source, penalties_json, reasoning, is_selected, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        r["id"],
-                        operation_id,
-                        r["origin_warehouse_id"],
-                        r["destination_zone"],
-                        json.dumps(r["geometry"]),
-                        r["distance_km"],
-                        r["eta_minutes"],
-                        r["safety_score"],
-                        r["safety_level"],
-                        1 if r["is_feasible"] else 0,
-                        r["source"],
-                        json.dumps(r["penalties"]),
-                        f"{r['name']}: {r['reasoning']}",
-                        1 if r["is_selected"] else 0,
-                        now,
-                    ),
-                )
+        for r in scored:
+            r["is_selected"] = chosen is not None and r["id"] == chosen["id"]
+        persist_route_candidates(scored, operation_id=operation_id, now=now, db_path=db_path)
 
         return {
             "selected_route": chosen,

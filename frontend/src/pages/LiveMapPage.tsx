@@ -64,17 +64,18 @@ export function LiveMapPage({ state, recentRerouteRouteIds, onRefresh }: LiveMap
           </p>
         </div>
         <button
+          type="button"
           onClick={handleInjectClosureOnActive}
           disabled={injecting}
           className="px-3 py-2 rounded-lg text-xs font-semibold bg-red-500/20 hover:bg-red-500/30 text-red-200 border border-red-500/50 cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
         >
-          <PlusCircle className="w-4 h-4" />
+          <PlusCircle className="w-4 h-4" aria-hidden="true" />
           {injecting ? 'Injecting...' : 'Inject Road Closure (Test Reroute)'}
         </button>
       </div>
 
       {msg && (
-        <div className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 text-xs text-cyan-200">
+        <div role="status" aria-live="polite" className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 text-xs text-cyan-200">
           {msg}
         </div>
       )}

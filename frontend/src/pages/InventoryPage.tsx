@@ -71,15 +71,16 @@ export function InventoryPage({ state }: { state: DashboardState }) {
 
       <div className="rounded-xl border border-slate-800 bg-[#0d1424] overflow-x-auto">
         <table className="w-full text-left text-xs">
-          <thead className="border-b border-slate-800 bg-slate-900/60 text-slate-400 uppercase font-mono text-[11px]">
+          <caption className="sr-only">Warehouse Inventory Stock and Reservations</caption>
+          <thead className="border-b border-slate-800 bg-slate-900/60 text-slate-300 uppercase font-mono text-[11px]">
             <tr>
-              <th className="px-4 py-3">Depot</th>
-              <th className="px-4 py-3">Category</th>
-              <th className="px-4 py-3">Item</th>
-              <th className="px-4 py-3 text-right">On Hand</th>
-              <th className="px-4 py-3 text-right">Reserved</th>
-              <th className="px-4 py-3 text-right">Available</th>
-              <th className="px-4 py-3">Status</th>
+              <th scope="col" className="px-4 py-3">Depot</th>
+              <th scope="col" className="px-4 py-3">Category</th>
+              <th scope="col" className="px-4 py-3">Item</th>
+              <th scope="col" className="px-4 py-3 text-right">On Hand</th>
+              <th scope="col" className="px-4 py-3 text-right">Reserved</th>
+              <th scope="col" className="px-4 py-3 text-right">Available</th>
+              <th scope="col" className="px-4 py-3">Status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/70">

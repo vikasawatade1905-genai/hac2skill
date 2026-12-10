@@ -276,11 +276,41 @@ CREATE TABLE IF NOT EXISTS app_runtime_config (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_inv_items_wh_cat ON inventory_items(warehouse_id, category);
+CREATE INDEX IF NOT EXISTS idx_vehicles_status ON vehicles(status, assigned_order_id);
+CREATE INDEX IF NOT EXISTS idx_requests_op ON relief_requests(operation_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_res_op_status ON inventory_reservations(operation_id, status);
+CREATE INDEX IF NOT EXISTS idx_routes_op_sel ON routes(operation_id, is_selected);
+CREATE INDEX IF NOT EXISTS idx_legs_order_status ON shipment_legs(order_id, status);
+CREATE INDEX IF NOT EXISTS idx_execs_op ON agent_executions(operation_id, completed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_events_op_ts ON event_logs(operation_id, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_alerts_ack ON emergency_alerts(acknowledged, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_hazards_active ON road_hazards(is_active, hazard_type);
 """
+
+CLEAR_TABLE_STATEMENTS = (
+    "DELETE FROM event_logs;",
+    "DELETE FROM emergency_alerts;",
+    "DELETE FROM agent_executions;",
+    "DELETE FROM shipment_legs;",
+    "DELETE FROM delivery_orders;",
+    "DELETE FROM routes;",
+    "DELETE FROM inventory_reservations;",
+    "DELETE FROM relief_requests;",
+    "DELETE FROM disaster_events;",
+    "DELETE FROM road_hazards;",
+    "DELETE FROM weather_cache;",
+    "DELETE FROM vehicles;",
+    "DELETE FROM inventory_items;",
+    "DELETE FROM warehouses;",
+    "DELETE FROM zones;",
+    "DELETE FROM app_runtime_config;",
+)
 
 
 def init_db(db_path: str | None = None) -> None:
-    """Create all tables if they do not already exist."""
+    """Create all tables and indexes if they do not already exist."""
     with _db_lock:
         conn = _connect(db_path)
         try:
@@ -291,24 +321,6 @@ def init_db(db_path: str | None = None) -> None:
 
 def clear_all_tables(db_path: str | None = None) -> None:
     """Delete all rows from operational tables in dependency-safe order."""
-    tables = [
-        "event_logs",
-        "emergency_alerts",
-        "agent_executions",
-        "shipment_legs",
-        "delivery_orders",
-        "routes",
-        "inventory_reservations",
-        "relief_requests",
-        "disaster_events",
-        "road_hazards",
-        "weather_cache",
-        "vehicles",
-        "inventory_items",
-        "warehouses",
-        "zones",
-        "app_runtime_config",
-    ]
     with transaction(db_path) as conn:
-        for tbl in tables:
-            conn.execute(f"DELETE FROM {tbl};")
+        for stmt in CLEAR_TABLE_STATEMENTS:
+            conn.execute(stmt)

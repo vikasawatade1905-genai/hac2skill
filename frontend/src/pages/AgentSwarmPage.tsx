@@ -58,10 +58,11 @@ export function AgentSwarmPage({ state, onInspectOperation }: AgentSwarmPageProp
           </select>
           {selectedOp !== 'ALL' && (
             <button
+              type="button"
               onClick={() => onInspectOperation(selectedOp)}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/25 cursor-pointer flex items-center gap-1"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-cyan-500/15 text-cyan-200 border border-cyan-500/40 hover:bg-cyan-500/25 cursor-pointer flex items-center gap-1"
             >
-              <HelpCircle className="w-3.5 h-3.5" />
+              <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
               Decision Trace
             </button>
           )}
@@ -140,22 +141,28 @@ export function AgentSwarmPage({ state, onInspectOperation }: AgentSwarmPageProp
               const isOpen = expandedExec === ex.id;
               return (
                 <div key={ex.id} className="p-3.5 text-xs">
-                  <div
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
                     onClick={() => setExpandedExec(isOpen ? null : ex.id)}
-                    className="flex items-center justify-between gap-2 cursor-pointer"
+                    className="w-full text-left flex items-center justify-between gap-2 cursor-pointer"
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      {isOpen ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronRight className="w-4 h-4 text-slate-400" />}
+                      {isOpen ? (
+                        <ChevronDown className="w-4 h-4 text-slate-300 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" aria-hidden="true" />
+                      )}
                       <span className="font-mono font-semibold text-cyan-300">{ex.agent_name}</span>
                       <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono border ${statusBadgeClass(ex.status)}`}>
                         {ex.status}
                       </span>
-                      <span className="text-slate-400 truncate">{ex.reasoning}</span>
+                      <span className="text-slate-300 truncate">{ex.reasoning}</span>
                     </div>
-                    <span className="font-mono text-slate-500 shrink-0">
+                    <span className="font-mono text-slate-300 shrink-0">
                       {ex.duration_ms}ms · {formatTime(ex.completed_at)}
                     </span>
-                  </div>
+                  </button>
                   {isOpen && (
                     <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3 pl-6">
                       <div>

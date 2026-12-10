@@ -88,10 +88,11 @@ export function FleetPage({ state, onRefresh }: { state: DashboardState; onRefre
 
             {v.status === 'EN_ROUTE' && (
               <button
+                type="button"
                 onClick={() => handleBreakdown(v.id)}
-                className="w-full py-1.5 rounded-lg text-xs font-medium bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/40 cursor-pointer flex items-center justify-center gap-1.5"
+                className="w-full py-1.5 rounded-lg text-xs font-medium bg-red-500/15 hover:bg-red-500/25 text-red-200 border border-red-500/40 cursor-pointer flex items-center justify-center gap-1.5"
               >
-                <Wrench className="w-3.5 h-3.5" />
+                <Wrench className="w-3.5 h-3.5" aria-hidden="true" />
                 Simulate Breakdown (P2)
               </button>
             )}

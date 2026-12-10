@@ -6,11 +6,14 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel
 
 from app.agents.base import BaseAgent
-from app.agents.route_agent import score_route_candidate
+from app.agents.route_agent import score_route_candidate, split_active_hazards
 from app.core.event_bus import event_bus
 from app.core.geo import sample_polyline
+from app.core.logging import get_logger
 from app.database import get_connection
-from app.models.schemas import AgentMode, AgentStatus, EventType, SeverityLevel
+from app.models.schemas import AgentMode, AgentStatus, EventType
+
+logger = get_logger(__name__)
 
 
 class MonitoringInput(BaseModel):
@@ -57,21 +60,7 @@ async def scan_and_replan_active_legs(
     if not legs:
         return []
 
-    flood_polys = []
-    closures = []
-    for h in hazards:
-        entry = {
-            "id": h["id"],
-            "name": h["name"],
-            "geometry": json.loads(h["geometry_json"]),
-            "lat": h["lat"],
-            "lon": h["lon"],
-            "radius_km": h["radius_km"],
-        }
-        if h["hazard_type"] == "FLOOD":
-            flood_polys.append(entry)
-        else:
-            closures.append(entry)
+    flood_polys, closures = split_active_hazards(hazards)
 
     results: List[Dict[str, Any]] = []
     orchestrator = OrchestratorAgent()
@@ -157,7 +146,8 @@ class MonitoringLoop:
                 await asyncio.sleep(2.0)
             except asyncio.CancelledError:
                 break
-            except Exception:
+            except Exception as exc:
+                logger.warning("MonitoringLoop iteration error: %s", exc)
                 await asyncio.sleep(2.0)
 
 

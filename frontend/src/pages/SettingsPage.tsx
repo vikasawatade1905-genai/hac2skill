@@ -60,8 +60,10 @@ export function SettingsPage({
             </p>
           </div>
           <button
+            type="button"
             onClick={toggleAuto}
             disabled={saving}
+            aria-pressed={state.config.auto_dispatch}
             className={`px-3.5 py-2 rounded-lg font-semibold border cursor-pointer ${
               state.config.auto_dispatch
                 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
@@ -75,21 +77,23 @@ export function SettingsPage({
         <div className="pt-4 border-t border-slate-800 space-y-2">
           <div className="flex items-center justify-between">
             <span className="font-semibold text-sm text-slate-100 flex items-center gap-1.5">
-              <Settings className="w-4 h-4 text-cyan-400" />
+              <Settings className="w-4 h-4 text-cyan-400" aria-hidden="true" />
               Simulation &amp; Fleet Speed Multiplier
             </span>
             <span className="font-mono text-cyan-300">{state.config.sim_speed}x</span>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2" role="group" aria-label="Simulation speed presets">
             {[0.5, 1.0, 2.0, 4.0].map((sp) => (
               <button
                 key={sp}
+                type="button"
+                aria-pressed={Math.abs(state.config.sim_speed - sp) < 0.01}
                 onClick={() => updateSpeed(sp)}
                 disabled={saving}
                 className={`px-3 py-1.5 rounded-lg font-mono border cursor-pointer ${
                   Math.abs(state.config.sim_speed - sp) < 0.01
                     ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
-                    : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+                    : 'bg-slate-900 text-slate-300 border-slate-800 hover:text-slate-100'
                 }`}
               >
                 {sp}x
@@ -101,13 +105,14 @@ export function SettingsPage({
         <div className="pt-4 border-t border-slate-800 flex items-center justify-between">
           <div>
             <div className="font-semibold text-sm text-slate-100">Restore Clean Seed State</div>
-            <p className="text-slate-400">Wipes operational history and restores exact Bengaluru demo seed.</p>
+            <p className="text-slate-300">Wipes operational history and restores exact Bengaluru + Hyderabad demo seed.</p>
           </div>
           <button
+            type="button"
             onClick={onReset}
             className="px-3.5 py-2 rounded-lg font-semibold bg-red-500/20 hover:bg-red-500/30 text-red-200 border border-red-500/40 cursor-pointer flex items-center gap-1.5"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             Reset Demo Data
           </button>
         </div>

@@ -2,8 +2,9 @@
 
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.agents.fleet_agent import fleet_loop
@@ -52,9 +53,24 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization"],
     )
+
+    @app.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        """Attach defensive security headers and prevent unhandled trace leaks."""
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            logger.exception("Unhandled error on %s %s: %s", request.method, request.url.path, exc)
+            response = JSONResponse(status_code=500, content={"detail": "Internal server error"})
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+        response.headers["X-XSS-Protection"] = "1; mode=block"
+        return response
 
     app.include_router(health_router)
     app.include_router(dashboard_router)

@@ -146,17 +146,18 @@ export function RequestsPage({ state, onRefresh, onInspectOperation }: RequestsP
           </p>
         </div>
         <button
+          type="button"
           onClick={handleTriage}
           disabled={triaging}
           className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
         >
-          <Scale className="w-4 h-4" />
+          <Scale className="w-4 h-4" aria-hidden="true" />
           {triaging ? 'Running Triage...' : 'Run Triage Scenario (2 Simultaneous Disasters)'}
         </button>
       </div>
 
       {feedback && (
-        <div className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-200">
+        <div role="status" aria-live="polite" className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-200">
           {feedback}
         </div>
       )}
@@ -205,7 +206,11 @@ export function RequestsPage({ state, onRefresh, onInspectOperation }: RequestsP
               </button>
             ))}
           </div>
+          <label htmlFor="sos-raw-textarea" className="sr-only">
+            Raw Emergency SOS Message
+          </label>
           <textarea
+            id="sos-raw-textarea"
             value={rawSos}
             onChange={(e) => setRawSos(e.target.value)}
             rows={4}

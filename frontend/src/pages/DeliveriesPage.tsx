@@ -50,26 +50,29 @@ export function DeliveriesPage({ state, onRefresh, onInspectOperation }: Deliver
                   {order.status === 'PENDING_APPROVAL' && (
                     <>
                       <button
+                        type="button"
                         onClick={() => handleApprove(order.request_id)}
                         className="px-2.5 py-1 rounded text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 cursor-pointer flex items-center gap-1"
                       >
-                        <Check className="w-3.5 h-3.5" />
+                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
                         Approve Dispatch
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleReject(order.request_id)}
                         className="px-2.5 py-1 rounded text-xs bg-red-500/20 text-red-300 border border-red-500/40 cursor-pointer flex items-center gap-1"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
                         Reject
                       </button>
                     </>
                   )}
                   <button
+                    type="button"
                     onClick={() => onInspectOperation(order.operation_id)}
-                    className="px-2.5 py-1 rounded text-xs bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 cursor-pointer flex items-center gap-1"
+                    className="px-2.5 py-1 rounded text-xs bg-cyan-500/15 text-cyan-200 border border-cyan-500/40 cursor-pointer flex items-center gap-1"
                   >
-                    <HelpCircle className="w-3.5 h-3.5" />
+                    <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
                     Why?
                   </button>
                 </div>
@@ -92,7 +95,14 @@ export function DeliveriesPage({ state, onRefresh, onInspectOperation }: Deliver
                       </span>
                     </div>
 
-                    <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+                    <div
+                      role="progressbar"
+                      aria-label={`Delivery progress for ${leg.vehicle_id}`}
+                      aria-valuenow={Math.round(leg.progress_pct)}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      className="w-full bg-slate-800 rounded-full h-2 overflow-hidden"
+                    >
                       <div
                         className="bg-cyan-400 h-2 transition-all duration-300"
                         style={{ width: `${Math.min(100, leg.progress_pct)}%` }}

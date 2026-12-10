@@ -67,8 +67,8 @@ export function AnalyticsCharts({ state }: { state: DashboardState }) {
             </div>
           </div>
         </div>
-        <div className="mt-3 text-[10px] text-slate-500 flex items-start gap-1">
-          <ShieldCheck className="w-3 h-3 shrink-0 mt-0.5 text-slate-400" />
+        <div className="mt-3 text-[10px] text-slate-300 flex items-start gap-1">
+          <ShieldCheck className="w-3 h-3 shrink-0 mt-0.5 text-slate-300" aria-hidden="true" />
           <span>*{state.impact_metrics.manual_baseline_assumption}</span>
         </div>
       </div>

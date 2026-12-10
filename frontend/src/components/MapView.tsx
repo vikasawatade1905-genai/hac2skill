@@ -48,17 +48,26 @@ export function MapView({ state, recentRerouteRouteIds, heightClass = 'h-[430px]
   };
 
   return (
-    <div className={`relative rounded-xl border border-slate-800 overflow-hidden bg-[#0b1220] ${heightClass}`}>
+    <section
+      aria-label="Interactive Disaster Response Map"
+      className={`relative rounded-xl border border-slate-800 overflow-hidden bg-[#0b1220] ${heightClass}`}
+    >
       {/* City Focus Switcher */}
-      <div className="absolute top-3 left-14 z-[400] bg-slate-950/90 backdrop-blur border border-slate-800 rounded-lg p-1 flex items-center gap-1 shadow-xl">
+      <div
+        role="group"
+        aria-label="Map city focus"
+        className="absolute top-3 left-14 z-[400] bg-slate-950/90 backdrop-blur border border-slate-800 rounded-lg p-1 flex items-center gap-1 shadow-xl"
+      >
         {(['bengaluru', 'hyderabad', 'all'] as const).map((key) => (
           <button
             key={key}
+            type="button"
+            aria-pressed={cityView === key}
             onClick={() => setCityView(key)}
             className={`px-2.5 py-1 rounded text-[11px] font-medium cursor-pointer transition ${
               cityView === key
                 ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/50'
-                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                : 'text-slate-300 hover:text-slate-100 border border-transparent'
             }`}
           >
             {CITY_VIEWS[key].label}
@@ -67,24 +76,25 @@ export function MapView({ state, recentRerouteRouteIds, heightClass = 'h-[430px]
       </div>
 
       {/* Layer controls */}
-      <div className="absolute top-3 right-3 z-[400] bg-slate-950/90 backdrop-blur border border-slate-800 rounded-lg p-2.5 text-[11px] space-y-1.5 shadow-xl">
-        <div className="font-semibold text-slate-300 flex items-center gap-1.5 pb-1 border-b border-slate-800">
-          <Layers className="w-3.5 h-3.5 text-cyan-400" />
+      <fieldset className="absolute top-3 right-3 z-[400] bg-slate-950/90 backdrop-blur border border-slate-800 rounded-lg p-2.5 text-[11px] space-y-1.5 shadow-xl">
+        <legend className="sr-only">Toggle map layers</legend>
+        <div className="font-semibold text-slate-200 flex items-center gap-1.5 pb-1 border-b border-slate-800">
+          <Layers className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
           Map Layers
         </div>
-        <label className="flex items-center gap-2 cursor-pointer text-slate-300">
+        <label className="flex items-center gap-2 cursor-pointer text-slate-200">
           <input type="checkbox" checked={showFloods} onChange={(e) => setShowFloods(e.target.checked)} className="accent-cyan-400" />
           Flood Polygons (Demo)
         </label>
-        <label className="flex items-center gap-2 cursor-pointer text-slate-300">
+        <label className="flex items-center gap-2 cursor-pointer text-slate-200">
           <input type="checkbox" checked={showClosures} onChange={(e) => setShowClosures(e.target.checked)} className="accent-red-400" />
           Road Closures (Demo)
         </label>
-        <label className="flex items-center gap-2 cursor-pointer text-slate-300">
+        <label className="flex items-center gap-2 cursor-pointer text-slate-200">
           <input type="checkbox" checked={showShelters} onChange={(e) => setShowShelters(e.target.checked)} className="accent-emerald-400" />
           Zones &amp; Shelters
         </label>
-        <label className="flex items-center gap-2 cursor-pointer text-slate-300">
+        <label className="flex items-center gap-2 cursor-pointer text-slate-200">
           <input
             type="checkbox"
             checked={showRejectedRoutes}
@@ -93,7 +103,7 @@ export function MapView({ state, recentRerouteRouteIds, heightClass = 'h-[430px]
           />
           Rejected Routes (Dashed)
         </label>
-      </div>
+      </fieldset>
 
       {/* Legend */}
       <div className="absolute bottom-3 left-3 z-[400] bg-slate-950/90 backdrop-blur border border-slate-800 rounded-lg px-3 py-2 text-[10px] text-slate-300 flex flex-wrap gap-3 shadow-xl">
@@ -296,6 +306,6 @@ export function MapView({ state, recentRerouteRouteIds, heightClass = 'h-[430px]
           </CircleMarker>
         ))}
       </MapContainer>
-    </div>
+    </section>
   );
 }

@@ -1,20 +1,21 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { DecisionDrawer } from './components/DecisionDrawer';
 import { JudgeOverlay } from './components/JudgeOverlay';
 import { Sidebar, type PageId } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { useSwarmState } from './hooks/useSwarmState';
-import { AgentSwarmPage } from './pages/AgentSwarmPage';
-import { AlertsPage } from './pages/AlertsPage';
 import { CommandCentrePage } from './pages/CommandCentrePage';
-import { DeliveriesPage } from './pages/DeliveriesPage';
-import { FleetPage } from './pages/FleetPage';
-import { InventoryPage } from './pages/InventoryPage';
-import { LiveMapPage } from './pages/LiveMapPage';
-import { RequestsPage } from './pages/RequestsPage';
-import { SettingsPage } from './pages/SettingsPage';
 import { api } from './services/api';
+
+const LiveMapPage = lazy(() => import('./pages/LiveMapPage').then((m) => ({ default: m.LiveMapPage })));
+const AgentSwarmPage = lazy(() => import('./pages/AgentSwarmPage').then((m) => ({ default: m.AgentSwarmPage })));
+const RequestsPage = lazy(() => import('./pages/RequestsPage').then((m) => ({ default: m.RequestsPage })));
+const InventoryPage = lazy(() => import('./pages/InventoryPage').then((m) => ({ default: m.InventoryPage })));
+const FleetPage = lazy(() => import('./pages/FleetPage').then((m) => ({ default: m.FleetPage })));
+const DeliveriesPage = lazy(() => import('./pages/DeliveriesPage').then((m) => ({ default: m.DeliveriesPage })));
+const AlertsPage = lazy(() => import('./pages/AlertsPage').then((m) => ({ default: m.AlertsPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 export function App() {
   const { state, wsStatus, error, rerouteToast, recentRerouteRouteIds, dismissToast, refresh } = useSwarmState();
@@ -77,10 +78,10 @@ export function App() {
 
   if (!state) {
     return (
-      <div className="min-h-screen bg-[#070b14] text-slate-200 flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#070b14] text-slate-200 flex items-center justify-center p-6" role="status" aria-live="polite">
         <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-6 max-w-md w-full space-y-2 text-center">
           <div className="text-sm font-semibold text-cyan-300">Connecting to AEGIS Swarm Command Centre...</div>
-          {error && <div className="text-xs text-red-400">Error: {error}</div>}
+          {error && <div role="alert" className="text-xs text-red-300">Error: {error}</div>}
         </div>
       </div>
     );
@@ -90,6 +91,13 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[#070b14] text-slate-100 flex flex-col">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-[2000] focus:top-2 focus:left-2 focus:px-3 focus:py-2 focus:rounded-lg focus:bg-cyan-500 focus:text-slate-950 focus:font-semibold focus:text-xs"
+      >
+        Skip to main content
+      </a>
+
       <TopBar
         config={state.config}
         simulation={state.simulation}
@@ -108,14 +116,23 @@ export function App() {
 
       {/* Reroute Flash Toast */}
       {rerouteToast && (
-        <div className="fixed bottom-5 right-5 z-[1100] max-w-md rounded-xl border border-cyan-400/60 bg-slate-950/95 px-4 py-3 shadow-2xl flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" />
+        <div
+          role="status"
+          aria-live="assertive"
+          className="fixed bottom-5 right-5 z-[1100] max-w-md rounded-xl border border-cyan-400/60 bg-slate-950/95 px-4 py-3 shadow-2xl flex items-start gap-3"
+        >
+          <AlertTriangle className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="text-xs space-y-1">
             <div className="font-semibold text-cyan-300">AUTONOMOUS REROUTE EXECUTED</div>
-            <div className="text-slate-200">{rerouteToast.message}</div>
+            <div className="text-slate-100">{rerouteToast.message}</div>
           </div>
-          <button onClick={dismissToast} className="text-slate-400 hover:text-slate-200 cursor-pointer">
-            <X className="w-4 h-4" />
+          <button
+            type="button"
+            onClick={dismissToast}
+            aria-label="Dismiss reroute notification"
+            className="text-slate-300 hover:text-slate-100 cursor-pointer"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       )}
@@ -128,32 +145,34 @@ export function App() {
           pendingRequests={pendingRequests}
         />
 
-        <main className="flex-1 p-4 lg:p-5 overflow-y-auto">
-          {activePage === 'command' && (
-            <CommandCentrePage
-              state={state}
-              recentRerouteRouteIds={recentRerouteRouteIds}
-              onInspectOperation={setInspectOpId}
-            />
-          )}
-          {activePage === 'map' && (
-            <LiveMapPage state={state} recentRerouteRouteIds={recentRerouteRouteIds} onRefresh={refresh} />
-          )}
-          {activePage === 'swarm' && (
-            <AgentSwarmPage state={state} onInspectOperation={setInspectOpId} />
-          )}
-          {activePage === 'requests' && (
-            <RequestsPage state={state} onRefresh={refresh} onInspectOperation={setInspectOpId} />
-          )}
-          {activePage === 'inventory' && <InventoryPage state={state} />}
-          {activePage === 'fleet' && <FleetPage state={state} onRefresh={refresh} />}
-          {activePage === 'deliveries' && (
-            <DeliveriesPage state={state} onRefresh={refresh} onInspectOperation={setInspectOpId} />
-          )}
-          {activePage === 'alerts' && <AlertsPage state={state} onRefresh={refresh} />}
-          {activePage === 'settings' && (
-            <SettingsPage state={state} onRefresh={refresh} onReset={handleSimReset} />
-          )}
+        <main id="main-content" tabIndex={-1} className="flex-1 p-4 lg:p-5 overflow-y-auto outline-none">
+          <Suspense fallback={<div role="status" className="text-xs text-slate-300 p-4">Loading view...</div>}>
+            {activePage === 'command' && (
+              <CommandCentrePage
+                state={state}
+                recentRerouteRouteIds={recentRerouteRouteIds}
+                onInspectOperation={setInspectOpId}
+              />
+            )}
+            {activePage === 'map' && (
+              <LiveMapPage state={state} recentRerouteRouteIds={recentRerouteRouteIds} onRefresh={refresh} />
+            )}
+            {activePage === 'swarm' && (
+              <AgentSwarmPage state={state} onInspectOperation={setInspectOpId} />
+            )}
+            {activePage === 'requests' && (
+              <RequestsPage state={state} onRefresh={refresh} onInspectOperation={setInspectOpId} />
+            )}
+            {activePage === 'inventory' && <InventoryPage state={state} />}
+            {activePage === 'fleet' && <FleetPage state={state} onRefresh={refresh} />}
+            {activePage === 'deliveries' && (
+              <DeliveriesPage state={state} onRefresh={refresh} onInspectOperation={setInspectOpId} />
+            )}
+            {activePage === 'alerts' && <AlertsPage state={state} onRefresh={refresh} />}
+            {activePage === 'settings' && (
+              <SettingsPage state={state} onRefresh={refresh} onReset={handleSimReset} />
+            )}
+          </Suspense>
         </main>
       </div>
 
