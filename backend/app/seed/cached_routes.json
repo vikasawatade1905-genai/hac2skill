@@ -202,5 +202,89 @@
       "name": "HBL-RT Nagar-Shivajinagar-Central",
       "coords": [[13.0380, 77.5950], [13.0180, 77.6060], [12.9850, 77.6040], [12.9716, 77.5946]]
     }
+  ],
+  "WH-HYD-W->F": [
+    {
+      "name": "Gachibowli-Cyberabad Direct",
+      "coords": [[17.4370, 78.3560], [17.4410, 78.3660], [17.4435, 78.3772]]
+    },
+    {
+      "name": "Gachibowli-Kondapur-HITEC Bypass",
+      "coords": [[17.4370, 78.3560], [17.4560, 78.3620], [17.4550, 78.3760], [17.4435, 78.3772]]
+    }
+  ],
+  "WH-HYD-W->G": [
+    {
+      "name": "Gachibowli Depot Direct",
+      "coords": [[17.4370, 78.3560], [17.4385, 78.3525], [17.4401, 78.3489]]
+    }
+  ],
+  "WH-HYD-W->H": [
+    {
+      "name": "Gachibowli-Jubilee Hills-Begumpet Safe Corridor",
+      "coords": [[17.4370, 78.3560], [17.4320, 78.4050], [17.4380, 78.4480], [17.4450, 78.4760], [17.4399, 78.4983]]
+    },
+    {
+      "name": "Gachibowli-Tank Bund Direct (Closure Risk)",
+      "coords": [[17.4370, 78.3560], [17.4180, 78.4250], [17.4235, 78.4770], [17.4399, 78.4983]]
+    }
+  ],
+  "WH-HYD-W->I": [
+    {
+      "name": "Gachibowli-ORR South-LB Nagar Safe Express",
+      "coords": [[17.4370, 78.3560], [17.3750, 78.3420], [17.3050, 78.4050], [17.3180, 78.5150], [17.3457, 78.5522]]
+    },
+    {
+      "name": "Gachibowli-Musi Direct (Flood Risk)",
+      "coords": [[17.4370, 78.3560], [17.3920, 78.4350], [17.3700, 78.5050], [17.3457, 78.5522]]
+    }
+  ],
+  "WH-HYD-W->J": [
+    {
+      "name": "Gachibowli-ORR South-Shamshabad",
+      "coords": [[17.4370, 78.3560], [17.3650, 78.3420], [17.2850, 78.3780], [17.2403, 78.4294]]
+    }
+  ],
+  "WH-HYD-E->F": [
+    {
+      "name": "Secunderabad-Begumpet-Jubilee Hills-HITEC",
+      "coords": [[17.4420, 78.4920], [17.4450, 78.4580], [17.4420, 78.4120], [17.4435, 78.3772]]
+    },
+    {
+      "name": "Secunderabad-Tank Bund-HITEC (Closure Risk)",
+      "coords": [[17.4420, 78.4920], [17.4235, 78.4770], [17.4280, 78.4150], [17.4435, 78.3772]]
+    }
+  ],
+  "WH-HYD-E->G": [
+    {
+      "name": "Secunderabad-Begumpet-Madhapur-Gachibowli",
+      "coords": [[17.4420, 78.4920], [17.4460, 78.4480], [17.4480, 78.3950], [17.4401, 78.3489]]
+    }
+  ],
+  "WH-HYD-E->H": [
+    {
+      "name": "Secunderabad Parade Direct",
+      "coords": [[17.4420, 78.4920], [17.4410, 78.4950], [17.4399, 78.4983]]
+    }
+  ],
+  "WH-HYD-E->I": [
+    {
+      "name": "Secunderabad-Uppal-Inner Ring Safe Corridor",
+      "coords": [[17.4420, 78.4920], [17.4180, 78.5450], [17.3920, 78.5620], [17.3457, 78.5522]]
+    },
+    {
+      "name": "Secunderabad-Musi Chaderghat Direct (Flood Risk)",
+      "coords": [[17.4420, 78.4920], [17.4050, 78.4980], [17.3700, 78.5050], [17.3457, 78.5522]]
+    }
+  ],
+  "WH-HYD-E->J": [
+    {
+      "name": "Secunderabad-Uppal-ORR East-Shamshabad",
+      "coords": [[17.4420, 78.4920], [17.4020, 78.5580], [17.3150, 78.5620], [17.2480, 78.4950], [17.2403, 78.4294]]
+    },
+    {
+      "name": "Secunderabad-Musi-PVNR Express (Flood Risk)",
+      "coords": [[17.4420, 78.4920], [17.3700, 78.5050], [17.3100, 78.4450], [17.2403, 78.4294]]
+    }
   ]
 }

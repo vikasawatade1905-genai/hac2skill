@@ -23,6 +23,14 @@ const SAMPLE_SOS = [
     label: 'Kannada SOS',
     text: 'ವೈಟ್‌ಫೀಲ್ಡ್ ಪ್ರವಾಹ 300 ಜನರು ಸಿಲುಕಿದ್ದಾರೆ ಮಕ್ಕಳು ಮತ್ತು ವೃದ್ಧರು ಕುಡಿಯುವ ನೀರು ಬೇಕು',
   },
+  {
+    label: 'Hyderabad SOS',
+    text: 'Severe Musi flooding near Gachibowli and HITEC City Hyderabad, 450 people stranded including kids, need water and medical kits',
+  },
+  {
+    label: 'Telugu SOS',
+    text: 'గచ్చిబౌలి హైదరాబాద్ వరద 400 మంది చిక్కుకున్నారు పిల్లలు మరియు వృద్ధులు ఉన్నారు తాగునీరు కావాలి',
+  },
 ];
 
 export function RequestsPage({ state, onRefresh, onInspectOperation }: RequestsPageProps) {

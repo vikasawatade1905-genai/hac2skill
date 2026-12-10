@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { CircleMarker, MapContainer, Polygon, Polyline, Popup, TileLayer, Tooltip } from 'react-leaflet';
+import { useEffect, useState } from 'react';
+import { CircleMarker, MapContainer, Polygon, Polyline, Popup, TileLayer, Tooltip, useMap } from 'react-leaflet';
 import { Layers } from 'lucide-react';
 import type { DashboardState } from '../types';
 
@@ -9,9 +9,23 @@ interface MapViewProps {
   heightClass?: string;
 }
 
-const BENGALURU_CENTER: [number, number] = [12.9716, 77.645];
+const CITY_VIEWS: Record<'bengaluru' | 'hyderabad' | 'all', { center: [number, number]; zoom: number; label: string }> = {
+  bengaluru: { center: [12.9716, 77.645], zoom: 11, label: 'Bengaluru' },
+  hyderabad: { center: [17.4065, 78.45], zoom: 11, label: 'Hyderabad' },
+  all: { center: [15.2, 78.0], zoom: 6, label: 'BLR + HYD' },
+};
+
+function MapFlyController({ view }: { view: 'bengaluru' | 'hyderabad' | 'all' }) {
+  const map = useMap();
+  useEffect(() => {
+    const target = CITY_VIEWS[view];
+    map.flyTo(target.center, target.zoom, { duration: 0.7 });
+  }, [map, view]);
+  return null;
+}
 
 export function MapView({ state, recentRerouteRouteIds, heightClass = 'h-[430px]' }: MapViewProps) {
+  const [cityView, setCityView] = useState<'bengaluru' | 'hyderabad' | 'all'>('bengaluru');
   const [showFloods, setShowFloods] = useState(true);
   const [showClosures, setShowClosures] = useState(true);
   const [showShelters, setShowShelters] = useState(true);
@@ -35,6 +49,23 @@ export function MapView({ state, recentRerouteRouteIds, heightClass = 'h-[430px]
 
   return (
     <div className={`relative rounded-xl border border-slate-800 overflow-hidden bg-[#0b1220] ${heightClass}`}>
+      {/* City Focus Switcher */}
+      <div className="absolute top-3 left-14 z-[400] bg-slate-950/90 backdrop-blur border border-slate-800 rounded-lg p-1 flex items-center gap-1 shadow-xl">
+        {(['bengaluru', 'hyderabad', 'all'] as const).map((key) => (
+          <button
+            key={key}
+            onClick={() => setCityView(key)}
+            className={`px-2.5 py-1 rounded text-[11px] font-medium cursor-pointer transition ${
+              cityView === key
+                ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/50'
+                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+            }`}
+          >
+            {CITY_VIEWS[key].label}
+          </button>
+        ))}
+      </div>
+
       {/* Layer controls */}
       <div className="absolute top-3 right-3 z-[400] bg-slate-950/90 backdrop-blur border border-slate-800 rounded-lg p-2.5 text-[11px] space-y-1.5 shadow-xl">
         <div className="font-semibold text-slate-300 flex items-center gap-1.5 pb-1 border-b border-slate-800">
@@ -83,7 +114,8 @@ export function MapView({ state, recentRerouteRouteIds, heightClass = 'h-[430px]
         </span>
       </div>
 
-      <MapContainer center={BENGALURU_CENTER} zoom={11} className="w-full h-full">
+      <MapContainer center={CITY_VIEWS.bengaluru.center} zoom={11} className="w-full h-full">
+        <MapFlyController view={cityView} />
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

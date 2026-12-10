@@ -71,10 +71,10 @@ async def test_idempotency_and_release(isolated_db):
 
 @pytest.mark.asyncio
 async def test_concurrent_reservation_race_never_overallocates(isolated_db):
-    # Total drinking_water across all 4 depots in seed: 700 + 350 + 550 + 800 = 2400
+    # Regional Bengaluru drinking_water across 4 BLR depots: 700 + 350 + 550 + 800 = 2400
     with get_connection(isolated_db) as conn:
         total_water = conn.execute(
-            "SELECT SUM(on_hand) FROM inventory_items WHERE category = 'drinking_water'"
+            "SELECT SUM(on_hand) FROM inventory_items WHERE category = 'drinking_water' AND warehouse_id IN ('WH-YPR','WH-WFD','WH-EC','WH-HBL')"
         ).fetchone()[0]
     assert total_water == 2400
 

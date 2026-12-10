@@ -69,6 +69,8 @@ class InventoryAgent(BaseAgent):
                 ).fetchall()
                 avail_map = {r["category"]: max(0, r["on_hand"] - r["reserved"]) for r in items}
                 dist_km = haversine_km(wh["lat"], wh["lon"], z_lat, z_lon)
+                if dist_km > 120.0:
+                    continue
                 total_needed = sum(needed.values())
                 coverable = sum(min(qty, avail_map.get(cat, 0)) for cat, qty in needed.items())
                 coverage_ratio = coverable / max(1, total_needed)

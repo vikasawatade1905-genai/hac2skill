@@ -28,7 +28,7 @@ export function FleetPage({ state, onRefresh }: { state: DashboardState; onRefre
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-slate-100">Fleet Management (8 Response Vehicles)</h2>
+          <h2 className="text-base font-semibold text-slate-100">Fleet Management ({state.vehicles.length} Response Vehicles)</h2>
           <p className="text-xs text-slate-400">
             Server-side GPS simulation with exclusive order locking and automatic breakdown recovery.
           </p>

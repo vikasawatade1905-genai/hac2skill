@@ -14,21 +14,26 @@ ZONE_KEYWORDS: Dict[str, tuple[str, List[str]]] = {
     "C": ("Electronic City", ["electronic city", "hosur", "bommasandra", "neeladri", "इलेक्ट्रॉनिक सिटी", "ಎಲೆಕ್ಟ್ರಾನಿಕ್ ಸಿಟಿ"]),
     "D": ("Hebbal", ["hebbal", "nagavara", "manyata", "yelahanka", "हेब्बाल", "ಹೆಬ್ಬಾಳ"]),
     "E": ("Central Bengaluru", ["central", "mg road", "cubbon", "shivajinagar", "majestic", "koramangala", "बेंगलुरु", "ಬೆಂಗಳೂರು"]),
+    "F": ("HITEC City / Madhapur (Hyderabad)", ["hitec", "madhapur", "jubilee hills", "kondapur", "durgam cheruvu", "माधापुर", "మాదాపూర్", "హైటెక్"]),
+    "G": ("Gachibowli (Hyderabad)", ["gachibowli", "financial district", "nanakramguda", "hyderabad", "गच्चीबौली", "हैदराबाद", "గచ్చిబౌలి", "హైదరాబాద్"]),
+    "H": ("Secunderabad / Begumpet (Hyderabad)", ["secunderabad", "begumpet", "ameerpet", "parade ground", "सिकंदराबाद", "సికింద్రాబాద్", "బేగంపేట"]),
+    "I": ("LB Nagar / Musi East (Hyderabad)", ["lb nagar", "uppal", "musi", "dilsukhnagar", "charminar", "एलबी नगर", "ఉప్పల్", "మూసీ"]),
+    "J": ("Shamshabad (Hyderabad)", ["shamshabad", "rajendranagar", "rgia", "airport south", "शमशाबाद", "శంషాబాద్"]),
 }
 
 DISASTER_KEYWORDS: Dict[DisasterType, List[str]] = {
-    DisasterType.FLOOD: ["flood", "water", "submerged", "rain", "waterlogging", "overflow", "बाढ़", "पानी", "ಪ್ರವಾಹ", "ನೀರು"],
-    DisasterType.FIRE: ["fire", "smoke", "burn", "blaze", "आग", "ಬೆಂಕಿ"],
-    DisasterType.EARTHQUAKE: ["earthquake", "tremor", "collapsed", "quake", "भूकंप", "ಭೂಕಂಪ"],
-    DisasterType.CYCLONE: ["cyclone", "storm", "wind", "gale", "तूफान", "ಚಂಡಮಾರುತ"],
-    DisasterType.LANDSLIDE: ["landslide", "mudslide", "debris", "भूस्खलन", "ಭೂಕುಸಿತ"],
+    DisasterType.FLOOD: ["flood", "water", "submerged", "rain", "waterlogging", "overflow", "बाढ़", "पानी", "ಪ್ರವಾಹ", "ನೀರು", "వరద", "నీరు"],
+    DisasterType.FIRE: ["fire", "smoke", "burn", "blaze", "आग", "ಬೆಂಕಿ", "మంట"],
+    DisasterType.EARTHQUAKE: ["earthquake", "tremor", "collapsed", "quake", "भूकंप", "ಭೂಕಂಪ", "భూకంపం"],
+    DisasterType.CYCLONE: ["cyclone", "storm", "wind", "gale", "तूफान", "ಚಂಡಮಾರುತ", "తుఫాను"],
+    DisasterType.LANDSLIDE: ["landslide", "mudslide", "debris", "भूस्खलन", "ಭೂಕುಸಿತ", "కొండచరియలు"],
 }
 
 VULNERABLE_KEYWORDS = {
-    "children": ["kid", "kids", "child", "children", "baby", "infant", "बच्चे", "ಮಕ್ಕಳು"],
-    "elderly": ["elderly", "old", "senior", "बुजुर्ग", "ವೃದ್ಧರು"],
-    "injured": ["injured", "hurt", "bleeding", "medical", "hospital", "घायल", "ಗಾಯ"],
-    "pregnant_women": ["pregnant", "maternity", "गर्भवती", "ಗರ್ಭಿಣಿ"],
+    "children": ["kid", "kids", "child", "children", "baby", "infant", "बच्चे", "ಮಕ್ಕಳು", "పిల్లలు"],
+    "elderly": ["elderly", "old", "senior", "बुजुर्ग", "ವೃದ್ಧರು", "వృద్ధులు"],
+    "injured": ["injured", "hurt", "bleeding", "medical", "hospital", "घायल", "ಗಾಯ", "గాయపడిన"],
+    "pregnant_women": ["pregnant", "maternity", "गर्भवती", "ಗರ್ಭಿಣಿ", "గర్భిణీ"],
 }
 
 
@@ -43,6 +48,8 @@ class GeminiIntakeSchema(BaseModel):
 
 
 def _detect_language(text: str) -> str:
+    if any("\u0c00" <= ch <= "\u0c7f" for ch in text):
+        return "te"
     if any("\u0c80" <= ch <= "\u0cff" for ch in text):
         return "kn"
     if any("\u0900" <= ch <= "\u097f" for ch in text):

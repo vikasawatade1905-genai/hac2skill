@@ -202,3 +202,28 @@ def test_api_human_approval_mode_and_settings(isolated_db):
         health = client.get("/api/health").json()
         assert health["status"] == "ok"
         assert health["ai_mode"] in ("AI", "FALLBACK")
+
+
+@pytest.mark.asyncio
+async def test_hyderabad_telugu_intake_and_orchestration(isolated_db):
+    parsed = await parse_emergency_message(
+        "గచ్చిబౌలి హైదరాబాద్ వరద 400 మంది చిక్కుకున్నారు పిల్లలు ఉన్నారు"
+    )
+    assert parsed.zone_code == "G"
+    assert parsed.language_detected == "te"
+    assert parsed.affected_people == 400
+
+    res = await create_and_orchestrate_request(
+        title="LB Nagar Musi Flood Relief",
+        disaster_type="Flood",
+        zone_code="I",
+        affected_people=450,
+        severity="CRITICAL",
+        auto_plan=True,
+        db_path=isolated_db,
+    )
+    orch = res["orchestration"]
+    assert orch["status"] == "COMPLETED"
+    allocs = orch["output"]["plan"]["allocations"]
+    # Uses Hyderabad regional depots, never Bengaluru depots
+    assert all(wh.startswith("WH-HYD-") for wh in allocs.keys())

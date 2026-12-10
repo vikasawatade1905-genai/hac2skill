@@ -36,12 +36,12 @@ def test_idempotent_seed_and_reset(isolated_db):
     seed_database(isolated_db)
     seed_database(isolated_db)
     state = build_dashboard_state(isolated_db)
-    assert len(state["zones"]) == 5
-    assert len(state["warehouses"]) == 4
-    assert len(state["vehicles"]) == 8
-    assert len(state["hazards"]) == 3
+    assert len(state["zones"]) == 10
+    assert len(state["warehouses"]) == 6
+    assert len(state["vehicles"]) == 12
+    assert len(state["hazards"]) == 5
     assert len(state["agents"]) == 7
-    assert state["kpis"]["available_vehicles"] == 8
+    assert state["kpis"]["available_vehicles"] == 12
 
 
 @pytest.mark.asyncio
@@ -66,12 +66,12 @@ def test_ws_snapshot_and_reset_endpoint(isolated_db):
         resp = client.get("/api/dashboard")
         assert resp.status_code == 200
         data = resp.json()
-        assert len(data["warehouses"]) == 4
+        assert len(data["warehouses"]) == 6
 
         with client.websocket_connect("/ws/events") as ws:
             msg = json.loads(ws.receive_text())
             assert msg["type"] == "STATE_SNAPSHOT"
-            assert len(msg["data"]["vehicles"]) == 8
+            assert len(msg["data"]["vehicles"]) == 12
 
             ws.send_text("ping")
             pong = json.loads(ws.receive_text())

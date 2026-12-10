@@ -36,6 +36,8 @@ def score_vehicle_for_leg(
         return None
 
     dist_km = haversine_km(vehicle["current_lat"], vehicle["current_lon"], warehouse["lat"], warehouse["lon"])
+    if dist_km > 120.0:
+        return None
     cap_ratio = total_units / max(1, vehicle["capacity_units"])
     # Prefer vehicles stationed at or near the origin depot, good capacity utilization, medical preference if med heavy
     med_bonus = 0.0

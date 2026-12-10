@@ -117,7 +117,7 @@ DEFAULT_SUPPLY_RATIOS: Dict[str, float] = {
 class ReliefRequestCreate(BaseModel):
     title: str = Field(..., min_length=3, max_length=200)
     disaster_type: DisasterType = DisasterType.FLOOD
-    zone_code: str = Field(..., pattern="^[A-E]$")
+    zone_code: str = Field(..., pattern="^[A-J]$")
     affected_people: int = Field(..., ge=1, le=500000)
     severity: SeverityLevel = SeverityLevel.HIGH
     items_requested: Optional[Dict[str, int]] = None
