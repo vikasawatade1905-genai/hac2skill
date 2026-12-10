@@ -3,7 +3,6 @@
 import json
 import os
 import tempfile
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 

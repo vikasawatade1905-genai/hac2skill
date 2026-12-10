@@ -189,6 +189,7 @@ class RouteAgent(BaseAgent):
     agent_name = "RouteAgent"
 
     async def execute(self, payload: Any, operation_id: str, db_path: Optional[str] = None) -> Dict[str, Any]:
+        """Evaluate OSRM and cached route candidates against active hazards and select safest routes."""
         inp = payload if isinstance(payload, RouteInput) else RouteInput.model_validate(payload)
         cached_map = _load_cached_routes()
 
@@ -410,6 +411,7 @@ class RouteAgent(BaseAgent):
     async def _fetch_osrm(
         self, lat1: float, lon1: float, lat2: float, lon2: float, timeout_seconds: float = 4.0
     ) -> List[List[List[float]]]:
+        """Query OSRM driving route alternatives and convert [lon, lat] to [lat, lon]."""
         url = f"{OSRM_BASE}/{lon1},{lat1};{lon2},{lat2}"
         params = {"alternatives": "true", "geometries": "geojson", "overview": "full"}
         try:

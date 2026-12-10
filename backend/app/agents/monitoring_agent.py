@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from contextlib import suppress
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel
 
@@ -25,6 +26,7 @@ class MonitoringAgent(BaseAgent):
     agent_name = "MonitoringAgent"
 
     async def execute(self, payload: Any, operation_id: str, db_path: Optional[str] = None) -> Dict[str, Any]:
+        """Scan active shipment legs and trigger autonomous replanning if hazards intersect."""
         inp = payload if isinstance(payload, MonitoringInput) else MonitoringInput.model_validate(payload)
         reroutes = await scan_and_replan_active_legs(
             allow_live_osrm=inp.allow_live_osrm, db_path=db_path
@@ -112,33 +114,37 @@ class MonitoringLoop:
     """Single supervised background monitor checking active routes and hazards."""
 
     def __init__(self) -> None:
+        """Initialize background monitoring loop state."""
         self._task: Optional[asyncio.Task] = None
         self._running = False
         self._paused = False
 
     def start(self) -> None:
+        """Start the background hazard monitoring loop."""
         if self._task and not self._task.done():
             return
         self._running = True
         self._task = asyncio.create_task(self._loop())
 
     async def stop(self) -> None:
+        """Gracefully cancel and await the background monitoring loop."""
         self._running = False
         if self._task:
             self._task.cancel()
-            try:
+            with suppress(asyncio.CancelledError):
                 await self._task
-            except asyncio.CancelledError:
-                pass
             self._task = None
 
     def pause(self) -> None:
+        """Pause periodic hazard scanning."""
         self._paused = True
 
     def resume(self) -> None:
+        """Resume periodic hazard scanning."""
         self._paused = False
 
     async def _loop(self) -> None:
+        """Continuously scan active legs every 2 seconds."""
         while self._running:
             try:
                 if not self._paused:

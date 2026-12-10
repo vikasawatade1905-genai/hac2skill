@@ -48,6 +48,7 @@ class WeatherAgent(BaseAgent):
     agent_name = "WeatherAgent"
 
     async def execute(self, payload: Any, operation_id: str, db_path: Optional[str] = None) -> Dict[str, Any]:
+        """Fetch or resolve cached/mock weather telemetry for target zones and classify hazards."""
         inp = payload if isinstance(payload, WeatherInput) else WeatherInput.model_validate(payload)
 
         with get_connection(db_path) as conn:
@@ -77,8 +78,8 @@ class WeatherAgent(BaseAgent):
                     updated_dt = datetime.fromisoformat(cached["updated_at"])
                     if (now - updated_dt) < timedelta(seconds=120):
                         use_cache = True
-                except Exception:
-                    pass
+                except ValueError as exc:
+                    self.logger.debug("Invalid cached weather timestamp for zone %s: %s", zc, exc)
 
             if use_cache and cached:
                 item = dict(cached)
@@ -189,6 +190,7 @@ class WeatherAgent(BaseAgent):
     async def _fetch_open_meteo(
         self, lat: float, lon: float, timeout_seconds: float = 4.0
     ) -> Optional[tuple[float, float, float]]:
+        """Query Open-Meteo current forecast API with strict timeout."""
         params = {
             "latitude": lat,
             "longitude": lon,

@@ -1,16 +1,8 @@
 """Emergency request, natural-language intake, planning, dispatch, and approval endpoints."""
 
-import json
-import uuid
-from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException
 
-from app.agents.dispatch_agent import (
-    DispatchValidationError,
-    DuplicateDispatchError,
-    approve_order,
-    reject_order,
-)
+from app.agents.dispatch_agent import DuplicateDispatchError, approve_order, reject_order
 from app.agents.orchestrator import OrchestratorAgent, OrchestratorInput, create_and_orchestrate_request
 from app.core.event_bus import event_bus
 from app.database import get_connection
@@ -23,17 +15,20 @@ router = APIRouter(prefix="/api/requests", tags=["requests"])
 
 @router.get("")
 async def list_requests() -> dict:
+    """List all relief requests ordered newest first."""
     return {"requests": get_requests()}
 
 
 @router.post("/parse")
 async def parse_request_text(payload: ParseEmergencyTextRequest) -> dict:
+    """Parse unstructured multilingual SOS text into a structured relief request draft."""
     parsed = await parse_emergency_message(payload.raw_text)
     return parsed.model_dump()
 
 
 @router.post("", status_code=201)
 async def create_request(payload: ReliefRequestCreate) -> dict:
+    """Create a disaster event and relief request, optionally running the full swarm."""
     try:
         res = await create_and_orchestrate_request(
             title=payload.title,
@@ -55,14 +50,16 @@ async def create_request(payload: ReliefRequestCreate) -> dict:
 
 @router.get("/{request_id}")
 async def get_request(request_id: str) -> dict:
-    for r in get_requests():
-        if r["id"] == request_id:
-            return r
+    """Fetch a single relief request by ID or raise 404."""
+    for req in get_requests():
+        if req["id"] == request_id:
+            return req
     raise HTTPException(status_code=404, detail=f"Request {request_id} not found")
 
 
 @router.post("/{request_id}/plan")
 async def plan_request(request_id: str) -> dict:
+    """Trigger Orchestrator planning for an un-dispatched relief request."""
     with get_connection() as conn:
         row = conn.execute("SELECT * FROM relief_requests WHERE id = ?", (request_id,)).fetchone()
         if not row:
@@ -83,6 +80,7 @@ async def plan_request(request_id: str) -> dict:
 
 @router.post("/{request_id}/dispatch")
 async def dispatch_request(request_id: str) -> dict:
+    """Dispatch a request immediately or approve its pending delivery order."""
     with get_connection() as conn:
         order = conn.execute("SELECT * FROM delivery_orders WHERE request_id = ?", (request_id,)).fetchone()
         req = conn.execute("SELECT * FROM relief_requests WHERE id = ?", (request_id,)).fetchone()
@@ -106,6 +104,7 @@ async def dispatch_request(request_id: str) -> dict:
 
 @router.post("/{request_id}/approve")
 async def approve_request(request_id: str) -> dict:
+    """Approve a pending human-in-the-loop order for a relief request."""
     with get_connection() as conn:
         order = conn.execute("SELECT id FROM delivery_orders WHERE request_id = ?", (request_id,)).fetchone()
     if not order:
@@ -120,6 +119,7 @@ async def approve_request(request_id: str) -> dict:
 
 @router.post("/{request_id}/reject")
 async def reject_request(request_id: str) -> dict:
+    """Reject a pending order, releasing reserved inventory and freeing assigned vehicles."""
     with get_connection() as conn:
         order = conn.execute("SELECT id FROM delivery_orders WHERE request_id = ?", (request_id,)).fetchone()
     if not order:

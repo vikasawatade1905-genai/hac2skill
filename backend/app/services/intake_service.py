@@ -48,6 +48,7 @@ class GeminiIntakeSchema(BaseModel):
 
 
 def _detect_language(text: str) -> str:
+    """Detect Telugu, Kannada, Hindi, or default English script from Unicode ranges."""
     if any("\u0c00" <= ch <= "\u0c7f" for ch in text):
         return "te"
     if any("\u0c80" <= ch <= "\u0cff" for ch in text):
@@ -58,6 +59,7 @@ def _detect_language(text: str) -> str:
 
 
 def _deterministic_parse(raw_text: str) -> ParsedEmergencyResponse:
+    """Extract structured disaster fields via keyword/regex rules when Gemini is offline."""
     lower = raw_text.lower()
     lang = _detect_language(raw_text)
 

@@ -20,7 +20,6 @@ from app.models.schemas import (
     AgentMode,
     AgentStatus,
     EventType,
-    OrderStatus,
     SeverityLevel,
 )
 from app.services.state_service import get_runtime_config
@@ -39,6 +38,7 @@ class OrchestratorInput(BaseModel):
 
 
 def compute_priority_score(severity: str, affected_people: int, vulnerable_groups: List[str]) -> float:
+    """Compute deterministic triage priority score from severity, headcount, and vulnerability."""
     sev_weight = {"LOW": 20.0, "MEDIUM": 45.0, "HIGH": 75.0, "CRITICAL": 100.0}.get(severity, 50.0)
     pop_score = min(40.0, affected_people / 25.0)
     vuln_bonus = min(20.0, len(vulnerable_groups) * 7.5)
@@ -49,6 +49,7 @@ class OrchestratorAgent(BaseAgent):
     agent_name = "Orchestrator"
 
     async def execute(self, payload: Any, operation_id: str, db_path: Optional[str] = None) -> Dict[str, Any]:
+        """Coordinate concurrent swarm stages, resolve conflicts, validate gates, and persist plan."""
         inp = payload if isinstance(payload, OrchestratorInput) else OrchestratorInput.model_validate(payload)
 
         with get_connection(db_path) as conn:
@@ -158,25 +159,13 @@ class OrchestratorAgent(BaseAgent):
             }
 
         # Step 3: Concurrent Route || Fleet
-        route_agent = RouteAgent()
-        fleet_agent = FleetAgent()
-
-        rte_res, flt_res = await asyncio.gather(
-            route_agent.run(
-                RouteInput(
-                    origin_warehouse_ids=list(allocations.keys()),
-                    destination_zone=zone_code,
-                    weather_hazard=weather_hazard,
-                    allow_live_osrm=inp.allow_live_external,
-                ),
-                operation_id=operation_id,
-                db_path=db_path,
-            ),
-            fleet_agent.run(
-                FleetInput(allocations=allocations),
-                operation_id=operation_id,
-                db_path=db_path,
-            ),
+        rte_res, flt_res = await self._run_route_and_fleet(
+            allocations=allocations,
+            zone_code=zone_code,
+            weather_hazard=weather_hazard,
+            allow_live_osrm=inp.allow_live_external,
+            operation_id=operation_id,
+            db_path=db_path,
         )
 
         # Conflict resolution: if any allocated depot has NO feasible route, penalize it and re-allocate!
@@ -198,18 +187,13 @@ class OrchestratorAgent(BaseAgent):
                 db_path=db_path,
             )
             allocations = inv_res.output.get("allocations", {})
-            rte_res, flt_res = await asyncio.gather(
-                route_agent.run(
-                    RouteInput(
-                        origin_warehouse_ids=list(allocations.keys()),
-                        destination_zone=zone_code,
-                        weather_hazard=weather_hazard,
-                        allow_live_osrm=inp.allow_live_external,
-                    ),
-                    operation_id=operation_id,
-                    db_path=db_path,
-                ),
-                fleet_agent.run(FleetInput(allocations=allocations), operation_id=operation_id, db_path=db_path),
+            rte_res, flt_res = await self._run_route_and_fleet(
+                allocations=allocations,
+                zone_code=zone_code,
+                weather_hazard=weather_hazard,
+                allow_live_osrm=inp.allow_live_external,
+                operation_id=operation_id,
+                db_path=db_path,
             )
             selected_routes = rte_res.output.get("selected_by_warehouse", {})
             decision_trace.append(
@@ -339,6 +323,36 @@ class OrchestratorAgent(BaseAgent):
             },
         }
 
+    async def _run_route_and_fleet(
+        self,
+        allocations: Dict[str, Dict[str, int]],
+        zone_code: str,
+        weather_hazard: str,
+        allow_live_osrm: bool,
+        operation_id: str,
+        db_path: Optional[str],
+    ) -> tuple[Any, Any]:
+        """Run RouteAgent and FleetAgent concurrently for the given depot allocations."""
+        route_agent = RouteAgent()
+        fleet_agent = FleetAgent()
+        return await asyncio.gather(
+            route_agent.run(
+                RouteInput(
+                    origin_warehouse_ids=list(allocations.keys()),
+                    destination_zone=zone_code,
+                    weather_hazard=weather_hazard,
+                    allow_live_osrm=allow_live_osrm,
+                ),
+                operation_id=operation_id,
+                db_path=db_path,
+            ),
+            fleet_agent.run(
+                FleetInput(allocations=allocations),
+                operation_id=operation_id,
+                db_path=db_path,
+            ),
+        )
+
     def _persist_plan(
         self,
         request_id: str,
@@ -349,6 +363,7 @@ class OrchestratorAgent(BaseAgent):
         status: str,
         db_path: Optional[str],
     ) -> None:
+        """Persist priority score, Decision Trace, Relief Plan, and status on ReliefRequest."""
         now = datetime.now(timezone.utc).isoformat()
         with transaction(db_path) as conn:
             conn.execute(

@@ -19,6 +19,7 @@ router = APIRouter(prefix="/api", tags=["operations"])
 
 @router.get("/operations/{operation_id}/trace")
 async def get_operation_trace(operation_id: str) -> dict:
+    """Return full Decision Trace, agent executions, events, and candidate routes for an operation."""
     with get_connection() as conn:
         req = conn.execute("SELECT * FROM relief_requests WHERE operation_id = ?", (operation_id,)).fetchone()
         execs = conn.execute(
@@ -100,6 +101,7 @@ async def get_operation_trace(operation_id: str) -> dict:
 
 @router.post("/hazards", status_code=201)
 async def create_hazard(payload: RoadHazardCreate) -> dict:
+    """Register a live flood or road closure hazard and immediately evaluate active routes."""
     haz_id = f"HAZ-{str(uuid.uuid4())[:8].upper()}"
     now = datetime.now(timezone.utc).isoformat()
     lat = payload.lat if payload.lat is not None else payload.geometry[0][0]
@@ -142,6 +144,7 @@ async def create_hazard(payload: RoadHazardCreate) -> dict:
 
 @router.post("/vehicles/{vehicle_id}/breakdown")
 async def trigger_vehicle_breakdown(vehicle_id: str) -> dict:
+    """Simulate a mechanical failure on an active vehicle and auto-assign a replacement."""
     try:
         res = await simulate_vehicle_breakdown(vehicle_id)
         await event_bus.broadcast_raw({"type": "STATE_SNAPSHOT", "data": build_dashboard_state()})
@@ -152,31 +155,37 @@ async def trigger_vehicle_breakdown(vehicle_id: str) -> dict:
 
 @router.get("/demo/status")
 async def demo_status() -> dict:
+    """Return current scripted simulation phase and caption."""
     return simulation_controller.get_state()
 
 
 @router.post("/demo/simulate")
 async def demo_simulate() -> dict:
+    """Start the deterministic 6-beat disaster relief simulation."""
     return await simulation_controller.start()
 
 
 @router.post("/demo/pause")
 async def demo_pause() -> dict:
+    """Pause the active disaster simulation and background vehicle movement."""
     return await simulation_controller.pause()
 
 
 @router.post("/demo/resume")
 async def demo_resume() -> dict:
+    """Resume a paused disaster simulation."""
     return await simulation_controller.resume()
 
 
 @router.post("/demo/reset")
 async def demo_reset() -> dict:
+    """Stop any active simulation and restore the exact clean seed database."""
     return await simulation_controller.reset()
 
 
 @router.post("/demo/triage")
 async def demo_triage() -> dict:
+    """Execute the two-incident scarcity triage scenario and return ranked outcomes."""
     res = await run_triage_scenario(allow_live_external=False)
     await event_bus.broadcast_raw({"type": "STATE_SNAPSHOT", "data": build_dashboard_state()})
     return res

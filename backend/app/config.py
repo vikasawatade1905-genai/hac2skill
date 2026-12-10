@@ -28,18 +28,22 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> List[str]:
+        """Return configured CORS origins as a trimmed list."""
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
 
     @property
     def ai_enabled(self) -> bool:
+        """Return True when a non-empty Gemini API key is configured."""
         return bool(self.GEMINI_API_KEY and self.GEMINI_API_KEY.strip())
 
     @property
     def is_serverless(self) -> bool:
+        """Detect serverless runtime environments (e.g. Vercel or AWS Lambda)."""
         return bool(os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
 
     @property
     def sqlite_path(self) -> str:
+        """Resolve SQLite file path, mapping relative paths to /tmp in serverless runtimes."""
         url = self.DATABASE_URL
         if url.startswith("sqlite:///"):
             path = url[len("sqlite:///") :]
@@ -53,4 +57,5 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
+    """Return cached application settings singleton."""
     return Settings()

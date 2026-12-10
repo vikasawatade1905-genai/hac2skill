@@ -1,17 +1,13 @@
 """M4 tests: FleetAgent movement, breakdown recovery, and DispatchAgent atomic validations."""
 
-import json
 import os
 import tempfile
-import uuid
 from datetime import datetime, timezone
 import pytest
 
 from app.agents.dispatch_agent import (
     DispatchAgent,
     DispatchInput,
-    DispatchValidationError,
-    DuplicateDispatchError,
     approve_order,
     complete_leg_if_arrived,
     reject_order,

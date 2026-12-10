@@ -40,6 +40,7 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
+    """Construct and configure the FastAPI application with middleware and routers."""
     settings = get_settings()
     if settings.is_serverless:
         seed_database()

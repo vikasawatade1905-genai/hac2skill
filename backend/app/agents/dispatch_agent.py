@@ -10,14 +10,13 @@ from app.agents.base import BaseAgent
 from app.agents.inventory_agent import release_reservations
 from app.core.event_bus import event_bus
 from app.core.geo import sample_polyline
-from app.database import get_connection, transaction
+from app.database import transaction
 from app.models.schemas import (
     AgentMode,
     AgentStatus,
     EventType,
     LegStatus,
     OrderStatus,
-    SeverityLevel,
     VehicleStatus,
 )
 
@@ -44,6 +43,7 @@ class DispatchAgent(BaseAgent):
     agent_name = "DispatchAgent"
 
     async def execute(self, payload: Any, operation_id: str, db_path: Optional[str] = None) -> Dict[str, Any]:
+        """Validate reservations, vehicles, and routes, then atomically create DeliveryOrder and ShipmentLegs."""
         inp = payload if isinstance(payload, DispatchInput) else DispatchInput.model_validate(payload)
         now = datetime.now(timezone.utc).isoformat()
         order_id = f"ORD-{operation_id[:8].upper()}"

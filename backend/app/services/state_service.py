@@ -1,12 +1,15 @@
 """Read-only state aggregation and runtime configuration helpers."""
 
 import json
+from contextlib import suppress
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 from app.config import get_settings
 from app.database import get_connection, transaction
 
 
 def get_runtime_config(db_path: Optional[str] = None) -> Dict[str, Any]:
+    """Return merged runtime settings from environment defaults and SQLite overrides."""
     settings = get_settings()
     result = {
         "auto_dispatch": settings.AUTO_DISPATCH,
@@ -20,10 +23,8 @@ def get_runtime_config(db_path: Optional[str] = None) -> Dict[str, Any]:
             if r["key"] == "auto_dispatch":
                 result["auto_dispatch"] = r["value"].lower() == "true"
             elif r["key"] == "sim_speed":
-                try:
+                with suppress(ValueError):
                     result["sim_speed"] = float(r["value"])
-                except ValueError:
-                    pass
     return result
 
 
@@ -32,6 +33,7 @@ def update_runtime_config(
     sim_speed: Optional[float] = None,
     db_path: Optional[str] = None,
 ) -> Dict[str, Any]:
+    """Persist runtime auto_dispatch and sim_speed overrides to SQLite."""
     with transaction(db_path) as conn:
         if auto_dispatch is not None:
             conn.execute(
@@ -47,6 +49,7 @@ def update_runtime_config(
 
 
 def get_zones(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Return all seeded emergency zones ordered by zone code."""
     with get_connection(db_path) as conn:
         rows = conn.execute("SELECT * FROM zones ORDER BY code").fetchall()
     return [
@@ -433,14 +436,10 @@ def build_dashboard_state(db_path: Optional[str] = None) -> Dict[str, Any]:
     completed_durations_sec = []
     for o in deliveries:
         if o["completed_at"] and o["created_at"]:
-            try:
-                from datetime import datetime
-
+            with suppress(ValueError):
                 t0 = datetime.fromisoformat(o["created_at"])
                 t1 = datetime.fromisoformat(o["completed_at"])
                 completed_durations_sec.append(max(1.0, (t1 - t0).total_seconds()))
-            except Exception:
-                pass
 
     avg_swarm_plan_sec = round(
         sum(e["duration_ms"] for e in executions) / max(1, len(requests)) / 1000.0, 2

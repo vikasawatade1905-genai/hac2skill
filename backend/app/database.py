@@ -2,7 +2,7 @@
 
 import sqlite3
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from typing import Iterator
 
 from app.config import get_settings
@@ -11,6 +11,7 @@ _db_lock = threading.RLock()
 
 
 def _connect(db_path: str | None = None) -> sqlite3.Connection:
+    """Open a WAL-mode SQLite connection with foreign keys and busy timeout."""
     path = db_path or get_settings().sqlite_path
     conn = sqlite3.connect(path, timeout=15.0, check_same_thread=False, isolation_level=None)
     conn.row_factory = sqlite3.Row
@@ -40,10 +41,8 @@ def transaction(db_path: str | None = None) -> Iterator[sqlite3.Connection]:
             yield conn
             conn.execute("COMMIT;")
         except Exception:
-            try:
+            with suppress(sqlite3.Error):
                 conn.execute("ROLLBACK;")
-            except sqlite3.Error:
-                pass
             raise
         finally:
             conn.close()

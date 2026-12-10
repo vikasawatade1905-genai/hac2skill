@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from contextlib import suppress
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
@@ -10,16 +11,47 @@ from app.agents.monitoring_agent import monitoring_loop, scan_and_replan_active_
 from app.agents.orchestrator import create_and_orchestrate_request
 from app.config import get_settings
 from app.core.event_bus import event_bus
+from app.core.logging import get_logger
 from app.database import get_connection, transaction
 from app.models.schemas import EventType, SeverityLevel
 from app.seed.seed_data import reset_database
 from app.services.state_service import build_dashboard_state, get_runtime_config
+
+logger = get_logger(__name__)
+
+
+async def _inject_hoodi_closure_and_replan(operation_id: str) -> None:
+    """Inject the Hoodi-Whitefield Flyover closure and trigger MonitoringAgent replanning."""
+    now = datetime.now(timezone.utc).isoformat()
+    haz_id = "HAZ-DEMO-HOODI"
+    haz_geom = [[13.020, 77.748], [13.024, 77.756]]
+    with transaction() as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO road_hazards
+                (id, name, hazard_type, severity, is_active, geometry_json, lat, lon, radius_km, description, created_at)
+            VALUES (?, 'Hoodi-Whitefield Flyover Collapse (Live Hazard)', 'CLOSURE', 'CRITICAL', 1, ?, 13.022, 77.752, 0.55,
+                    'Sudden bridge abutment collapse blocking North ORR-Hoodi corridor.', ?)
+            """,
+            (haz_id, json.dumps(haz_geom), now),
+        )
+
+    await event_bus.publish(
+        event_type=EventType.ALERT_CREATED,
+        source_agent="HazardSensor",
+        target_agent="MonitoringAgent",
+        operation_id=operation_id,
+        payload={"hazard_id": haz_id, "lat": 13.022, "lon": 77.752, "hazard_type": "CLOSURE"},
+        reasoning="Road closure detected at Hoodi-Whitefield Flyover (13.022, 77.752).",
+    )
+    await scan_and_replan_active_legs(allow_live_osrm=False)
 
 
 class SimulationController:
     """Controls the 6-beat deterministic Bengaluru Whitefield Flood simulation (local asyncio + Vercel serverless)."""
 
     def __init__(self) -> None:
+        """Initialize simulation controller state."""
         self._task: Optional[asyncio.Task] = None
         self.status: str = "IDLE"  # IDLE | RUNNING | PAUSED | COMPLETED | FAILED
         self.current_phase: str = "IDLE"
@@ -31,6 +63,7 @@ class SimulationController:
         self._pause_event.set()
 
     def _save_to_db(self) -> None:
+        """Persist simulation progress in SQLite so serverless invocations share state."""
         payload = {
             "status": self.status,
             "current_phase": self.current_phase,
@@ -45,10 +78,11 @@ class SimulationController:
                     "INSERT OR REPLACE INTO app_runtime_config (key, value) VALUES ('sim_state', ?)",
                     (json.dumps(payload),),
                 )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed to persist sim_state: %s", exc)
 
     def _load_from_db(self) -> None:
+        """Hydrate simulation progress from SQLite for stateless serverless requests."""
         try:
             with get_connection() as conn:
                 row = conn.execute("SELECT value FROM app_runtime_config WHERE key = 'sim_state'").fetchone()
@@ -60,10 +94,11 @@ class SimulationController:
                 self.operation_id = data.get("operation_id")
                 self.order_id = data.get("order_id")
                 self.hazard_injected = bool(data.get("hazard_injected", False))
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Could not load sim_state from DB: %s", exc)
 
     def get_state(self) -> Dict[str, Any]:
+        """Return current simulation phase, status, caption, and operation IDs."""
         if get_settings().is_serverless:
             self._load_from_db()
         return {
@@ -75,18 +110,17 @@ class SimulationController:
         }
 
     async def _broadcast_sim_state(self) -> None:
+        """Persist simulation state and broadcast SIM_STATUS over WebSocket."""
         self._save_to_db()
         await event_bus.broadcast_raw({"type": "SIM_STATUS", "data": self.get_state()})
 
     async def start(self) -> Dict[str, Any]:
+        """Reset to clean seed state and start the 6-beat scripted simulation."""
         if self._task and not self._task.done():
             self._task.cancel()
-            try:
+            with suppress(asyncio.CancelledError):
                 await self._task
-            except asyncio.CancelledError:
-                pass
 
-        # Clean reset so demo is 100% deterministic every single run
         reset_database()
         fleet_loop.resume()
         monitoring_loop.resume()
@@ -148,31 +182,13 @@ class SimulationController:
                     (self.operation_id,),
                 ).fetchone()
             if hbl_leg and (hbl_leg["progress_pct"] >= 20.0 or hbl_leg["status"] == "COMPLETED"):
-                now = datetime.now(timezone.utc).isoformat()
-                haz_id = "HAZ-DEMO-HOODI"
-                haz_geom = [[13.020, 77.748], [13.024, 77.756]]
-                with transaction() as conn:
-                    conn.execute(
-                        """
-                        INSERT OR REPLACE INTO road_hazards
-                            (id, name, hazard_type, severity, is_active, geometry_json, lat, lon, radius_km, description, created_at)
-                        VALUES (?, 'Hoodi-Whitefield Flyover Collapse (Live Hazard)', 'CLOSURE', 'CRITICAL', 1, ?, 13.022, 77.752, 0.55,
-                                'Sudden bridge abutment collapse blocking North ORR-Hoodi corridor.', ?)
-                        """,
-                        (haz_id, json.dumps(haz_geom), now),
-                    )
-                await event_bus.publish(
-                    event_type=EventType.ALERT_CREATED,
-                    source_agent="HazardSensor",
-                    target_agent="MonitoringAgent",
-                    operation_id=self.operation_id,
-                    payload={"hazard_id": haz_id, "lat": 13.022, "lon": 77.752, "hazard_type": "CLOSURE"},
-                    reasoning="Road closure detected at Hoodi-Whitefield Flyover (13.022, 77.752).",
-                )
-                await scan_and_replan_active_legs(allow_live_osrm=False)
+                await _inject_hoodi_closure_and_replan(self.operation_id)
                 self.hazard_injected = True
                 self.current_phase = "REPLAN"
-                self.caption = "Beat 5: MonitoringAgent detected blocked corridor — Orchestrator & RouteAgent switched to safe eastern detour!"
+                self.caption = (
+                    "Beat 5: MonitoringAgent detected blocked corridor — "
+                    "Orchestrator & RouteAgent switched to safe eastern detour!"
+                )
                 self._save_to_db()
                 return
 
@@ -193,6 +209,7 @@ class SimulationController:
                 self._save_to_db()
 
     async def pause(self) -> Dict[str, Any]:
+        """Pause the running simulation and vehicle loops."""
         if get_settings().is_serverless:
             self._load_from_db()
         if self.status == "RUNNING":
@@ -205,6 +222,7 @@ class SimulationController:
         return self.get_state()
 
     async def resume(self) -> Dict[str, Any]:
+        """Resume a paused simulation and vehicle loops."""
         if get_settings().is_serverless:
             self._load_from_db()
         if self.status == "PAUSED":
@@ -217,12 +235,11 @@ class SimulationController:
         return self.get_state()
 
     async def reset(self) -> Dict[str, Any]:
+        """Cancel any active simulation task and restore clean seed state."""
         if self._task and not self._task.done():
             self._task.cancel()
-            try:
+            with suppress(asyncio.CancelledError):
                 await self._task
-            except asyncio.CancelledError:
-                pass
         self._task = None
         self._pause_event.set()
         fleet_loop.resume()
@@ -241,6 +258,7 @@ class SimulationController:
         return {"status": "reset", "simulation": self.get_state(), "state": snapshot}
 
     async def _wait_scaled(self, seconds: float) -> None:
+        """Sleep scaled by runtime sim_speed while honoring pause state."""
         elapsed = 0.0
         step = 0.25
         while elapsed < seconds:
@@ -251,6 +269,7 @@ class SimulationController:
             elapsed += step * speed
 
     async def _run_beats(self) -> None:
+        """Execute all 6 deterministic simulation beats asynchronously."""
         try:
             await self._pause_event.wait()
             self.current_phase = "DETECT"
@@ -299,34 +318,12 @@ class SimulationController:
             self.caption = "Beat 4: EMERGENCY — Road closure reported at Hoodi-Whitefield Flyover on active route!"
             await self._broadcast_sim_state()
 
-            now = datetime.now(timezone.utc).isoformat()
-            haz_id = "HAZ-DEMO-HOODI"
-            haz_geom = [[13.020, 77.748], [13.024, 77.756]]
-            with transaction() as conn:
-                conn.execute(
-                    """
-                    INSERT OR REPLACE INTO road_hazards
-                        (id, name, hazard_type, severity, is_active, geometry_json, lat, lon, radius_km, description, created_at)
-                    VALUES (?, 'Hoodi-Whitefield Flyover Collapse (Live Hazard)', 'CLOSURE', 'CRITICAL', 1, ?, 13.022, 77.752, 0.55,
-                            'Sudden bridge abutment collapse blocking North ORR-Hoodi corridor.', ?)
-                    """,
-                    (haz_id, json.dumps(haz_geom), now),
-                )
-
-            await event_bus.publish(
-                event_type=EventType.ALERT_CREATED,
-                source_agent="HazardSensor",
-                target_agent="MonitoringAgent",
-                operation_id=self.operation_id or "SIM",
-                payload={"hazard_id": haz_id, "lat": 13.022, "lon": 77.752, "hazard_type": "CLOSURE"},
-                reasoning="Road closure detected at Hoodi-Whitefield Flyover (13.022, 77.752).",
-            )
+            await _inject_hoodi_closure_and_replan(self.operation_id or "SIM")
 
             await self._pause_event.wait()
             self.current_phase = "REPLAN"
             self.caption = "Beat 5: MonitoringAgent detected blocked corridor — Orchestrator & RouteAgent computing safe eastern detour!"
             await self._broadcast_sim_state()
-            await scan_and_replan_active_legs(allow_live_osrm=False)
             await event_bus.broadcast_raw({"type": "STATE_SNAPSHOT", "data": build_dashboard_state()})
 
             await self._pause_event.wait()
@@ -354,6 +351,7 @@ class SimulationController:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
+            logger.exception("SimulationController error: %s", exc)
             self.status = "FAILED"
             self.caption = f"Simulation error: {exc}"
             await self._broadcast_sim_state()

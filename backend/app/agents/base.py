@@ -19,6 +19,7 @@ class BaseAgent(ABC):
     agent_name: str = "BaseAgent"
 
     def __init__(self) -> None:
+        """Initialize per-agent structured logger."""
         self.logger = get_logger(f"agent.{self.agent_name}")
 
     @abstractmethod
@@ -26,6 +27,7 @@ class BaseAgent(ABC):
         """Implement core agent logic and return dict with output, reasoning, confidence, mode, status."""
 
     async def run(self, payload: Any, operation_id: str, db_path: Optional[str] = None) -> AgentResult:
+        """Run the agent with timing, exception capture, and AgentExecution persistence."""
         started_at = datetime.now(timezone.utc).isoformat()
         t0 = time.perf_counter()
         exec_id = str(uuid.uuid4())
@@ -95,6 +97,7 @@ class BaseAgent(ABC):
         message: str,
         db_path: Optional[str] = None,
     ) -> Dict[str, Any]:
+        """Persist an EmergencyAlert row and publish ALERT_CREATED to the EventBus."""
         sev = severity.value if isinstance(severity, SeverityLevel) else str(severity)
         alert_id = str(uuid.uuid4())
         now = datetime.now(timezone.utc).isoformat()

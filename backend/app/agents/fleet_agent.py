@@ -2,15 +2,19 @@
 
 import asyncio
 import json
+from contextlib import suppress
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from app.agents.base import BaseAgent
 from app.core.event_bus import event_bus
 from app.core.geo import haversine_km, sample_polyline
+from app.core.logging import get_logger
 from app.database import get_connection, transaction
 from app.models.schemas import AgentMode, AgentStatus, EventType, SeverityLevel, VehicleStatus
+
+logger = get_logger(__name__)
 
 
 class FleetInput(BaseModel):
@@ -62,6 +66,7 @@ class FleetAgent(BaseAgent):
     agent_name = "FleetAgent"
 
     async def execute(self, payload: Any, operation_id: str, db_path: Optional[str] = None) -> Dict[str, Any]:
+        """Match compatible IDLE vehicles with sufficient capacity to warehouse legs."""
         inp = payload if isinstance(payload, FleetInput) else FleetInput.model_validate(payload)
 
         with get_connection(db_path) as conn:
@@ -284,37 +289,42 @@ class FleetMovementLoop:
     """Single supervised background loop advancing EN_ROUTE vehicles."""
 
     def __init__(self) -> None:
+        """Initialize background movement loop state."""
         self._task: Optional[asyncio.Task] = None
         self._running = False
         self._paused = False
 
     def start(self) -> None:
+        """Start the background movement task if not already running."""
         if self._task and not self._task.done():
             return
         self._running = True
         self._task = asyncio.create_task(self._loop())
 
     async def stop(self) -> None:
+        """Gracefully cancel and await the background movement task."""
         self._running = False
         if self._task:
             self._task.cancel()
-            try:
+            with suppress(asyncio.CancelledError):
                 await self._task
-            except asyncio.CancelledError:
-                pass
             self._task = None
 
     def pause(self) -> None:
+        """Pause server-side vehicle advancement."""
         self._paused = True
 
     def resume(self) -> None:
+        """Resume server-side vehicle advancement."""
         self._paused = False
 
     @property
     def is_paused(self) -> bool:
+        """Return True if movement advancement is paused."""
         return self._paused
 
     async def _loop(self) -> None:
+        """Periodically advance all EN_ROUTE vehicles at configured cadence."""
         from app.config import get_settings
         from app.services.state_service import get_runtime_config
 
@@ -328,6 +338,7 @@ class FleetMovementLoop:
             except asyncio.CancelledError:
                 break
             except Exception as exc:
+                logger.warning("FleetMovementLoop iteration error: %s", exc)
                 await asyncio.sleep(2.0)
 
 

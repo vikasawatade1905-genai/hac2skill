@@ -20,26 +20,31 @@ class EventBus:
     """Persists events to SQLite and broadcasts them to all connected WebSocket clients."""
 
     def __init__(self) -> None:
+        """Initialize subscriber registries and active WebSocket client set."""
         self._subscribers: Dict[str, List[EventHandler]] = {}
         self._wildcard_subscribers: List[EventHandler] = []
         self._websockets: Set[WebSocket] = set()
         self._ws_lock = asyncio.Lock()
 
     def subscribe(self, event_type: Optional[str], handler: EventHandler) -> None:
+        """Register an async callback for a specific event type or wildcard (None)."""
         if event_type is None:
             self._wildcard_subscribers.append(handler)
         else:
             self._subscribers.setdefault(event_type, []).append(handler)
 
     async def register_ws(self, ws: WebSocket) -> None:
+        """Add an accepted WebSocket connection to the broadcast set."""
         async with self._ws_lock:
             self._websockets.add(ws)
 
     async def unregister_ws(self, ws: WebSocket) -> None:
+        """Remove a closed WebSocket connection from the broadcast set."""
         async with self._ws_lock:
             self._websockets.discard(ws)
 
     async def broadcast_raw(self, message: Dict[str, Any]) -> None:
+        """Broadcast a JSON-serializable envelope to all live WebSocket clients."""
         async with self._ws_lock:
             clients = list(self._websockets)
         if not clients:
@@ -49,7 +54,8 @@ class EventBus:
         for ws in clients:
             try:
                 await ws.send_text(payload)
-            except Exception:
+            except Exception as exc:
+                logger.debug("Removing disconnected WebSocket client: %s", exc)
                 dead.append(ws)
         if dead:
             async with self._ws_lock:
@@ -66,6 +72,7 @@ class EventBus:
         target_agent: Optional[str] = None,
         db_path: Optional[str] = None,
     ) -> Dict[str, Any]:
+        """Persist an event to SQLite, broadcast over WebSocket, and notify subscribers."""
         etype = event_type.value if isinstance(event_type, EventType) else str(event_type)
         event = {
             "event_id": str(uuid.uuid4()),
