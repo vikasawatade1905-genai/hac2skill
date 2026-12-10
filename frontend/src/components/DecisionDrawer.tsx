@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Bot, CheckCircle2, ShieldCheck, X, XCircle } from 'lucide-react';
 import { api } from '../services/api';
 import type { OperationTrace } from '../types';
@@ -13,9 +13,11 @@ export function DecisionDrawer({ operationId, onClose }: DecisionDrawerProps) {
   const [trace, setTrace] = useState<OperationTrace | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!operationId) return;
+    closeBtnRef.current?.focus();
     setLoading(true);
     setErr(null);
     api
@@ -52,6 +54,7 @@ export function DecisionDrawer({ operationId, onClose }: DecisionDrawerProps) {
             </h2>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg bg-white border border-[#E8C9B5] hover:bg-[#FFF0E5] text-[#4A352B] cursor-pointer"

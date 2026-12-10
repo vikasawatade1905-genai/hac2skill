@@ -39,6 +39,8 @@ def test_security_headers_and_input_validation(isolated_db):
         assert resp.headers.get("x-frame-options") == "DENY"
         assert resp.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
         assert "permissions-policy" in resp.headers
+        assert "strict-transport-security" in resp.headers
+        assert "content-security-policy" in resp.headers
 
         # Invalid zone_code must be rejected cleanly with 422
         bad_req = client.post(

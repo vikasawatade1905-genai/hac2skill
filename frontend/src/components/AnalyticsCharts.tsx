@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   Bar,
   BarChart,
@@ -13,7 +14,7 @@ import {
 import { Clock, ShieldCheck } from 'lucide-react';
 import type { DashboardState } from '../types';
 
-export function AnalyticsCharts({ state }: { state: DashboardState }) {
+export const AnalyticsCharts = memo(function AnalyticsCharts({ state }: { state: DashboardState }) {
   const warehouseData = state.warehouses.map((w) => ({
     name: w.id.replace('WH-', ''),
     available: w.total_available,
@@ -157,4 +158,4 @@ export function AnalyticsCharts({ state }: { state: DashboardState }) {
       </div>
     </div>
   );
-}
+});
