@@ -23,20 +23,25 @@ logger = get_logger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialize database seed, start supervised background loops, and shut down cleanly."""
+    settings = get_settings()
     seed_database()
-    fleet_loop.start()
-    monitoring_loop.start()
-    logger.info("AEGIS Swarm initialized: database seeded, fleet & monitoring loops running.")
+    if not settings.is_serverless:
+        fleet_loop.start()
+        monitoring_loop.start()
+    logger.info("AEGIS Swarm initialized (serverless=%s).", settings.is_serverless)
     try:
         yield
     finally:
-        await monitoring_loop.stop()
-        await fleet_loop.stop()
+        if not settings.is_serverless:
+            await monitoring_loop.stop()
+            await fleet_loop.stop()
         logger.info("AEGIS Swarm background loops stopped.")
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    if settings.is_serverless:
+        seed_database()
     app = FastAPI(
         title="AEGIS Swarm — Autonomous Emergency Response & Supply Chain Logistics",
         version="0.1.0",
@@ -57,9 +62,10 @@ def create_app() -> FastAPI:
     app.include_router(operations_router)
     app.include_router(ws_router)
 
-    dist_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
-    if dist_dir.exists():
-        app.mount("/", StaticFiles(directory=str(dist_dir), html=True), name="frontend")
+    if not settings.is_serverless:
+        dist_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+        if dist_dir.exists():
+            app.mount("/", StaticFiles(directory=str(dist_dir), html=True), name="frontend")
 
     return app
 

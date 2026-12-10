@@ -1,5 +1,6 @@
 """Application configuration loaded from environment variables."""
 
+import os
 from functools import lru_cache
 from typing import List
 
@@ -34,11 +35,20 @@ class Settings(BaseSettings):
         return bool(self.GEMINI_API_KEY and self.GEMINI_API_KEY.strip())
 
     @property
+    def is_serverless(self) -> bool:
+        return bool(os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
+
+    @property
     def sqlite_path(self) -> str:
         url = self.DATABASE_URL
         if url.startswith("sqlite:///"):
-            return url[len("sqlite:///") :]
-        return url
+            path = url[len("sqlite:///") :]
+        else:
+            path = url
+        # Vercel /var/task is read-only; redirect default relative DB to /tmp
+        if self.is_serverless and not os.path.isabs(path):
+            return os.path.join("/tmp", os.path.basename(path))
+        return path
 
 
 @lru_cache

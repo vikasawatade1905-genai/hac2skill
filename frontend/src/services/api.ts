@@ -1,7 +1,12 @@
 import type { DashboardState, OperationTrace, ParsedEmergencyResponse, RuntimeConfig, SimulationState } from '../types';
 
-export const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
-export const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:8000/ws/events';
+const isLocalHost =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+export const API_BASE = import.meta.env.VITE_API_BASE_URL || (isLocalHost ? 'http://localhost:8000' : '');
+export const WS_URL =
+  import.meta.env.VITE_WS_URL || (isLocalHost ? 'ws://localhost:8000/ws/events' : '');
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {

@@ -30,6 +30,11 @@ router = APIRouter(prefix="/api", tags=["dashboard"])
 
 @router.get("/dashboard")
 async def api_dashboard() -> dict:
+    from app.config import get_settings
+    from app.services.simulation_service import simulation_controller
+
+    if get_settings().is_serverless:
+        await simulation_controller.serverless_advance_tick()
     return build_dashboard_state()
 
 

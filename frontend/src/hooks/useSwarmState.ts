@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, WS_URL } from '../services/api';
 import type { DashboardState, EventLog, SimulationState } from '../types';
 
-export type WsStatus = 'CONNECTED' | 'CONNECTING' | 'DISCONNECTED';
+export type WsStatus = 'CONNECTED' | 'CONNECTING' | 'POLLING' | 'DISCONNECTED';
 
 export interface RerouteToast {
   id: string;
@@ -13,7 +13,7 @@ export interface RerouteToast {
 
 export function useSwarmState() {
   const [state, setState] = useState<DashboardState | null>(null);
-  const [wsStatus, setWsStatus] = useState<WsStatus>('CONNECTING');
+  const [wsStatus, setWsStatus] = useState<WsStatus>(WS_URL ? 'CONNECTING' : 'POLLING');
   const [error, setError] = useState<string | null>(null);
   const [rerouteToast, setRerouteToast] = useState<RerouteToast | null>(null);
   const [recentRerouteRouteIds, setRecentRerouteRouteIds] = useState<{ oldId?: string; newId?: string } | null>(null);
@@ -22,20 +22,53 @@ export function useSwarmState() {
   const retryRef = useRef(0);
   const timerRef = useRef<number | null>(null);
   const unmountedRef = useRef(false);
+  const seenRerouteIdsRef = useRef<Set<string>>(new Set());
+
+  const triggerRerouteNotification = useCallback((ev: EventLog) => {
+    if (seenRerouteIdsRef.current.has(ev.event_id)) return;
+    seenRerouteIdsRef.current.add(ev.event_id);
+    const oldId = ev.payload.old_route_id as string | undefined;
+    const newId = ev.payload.new_route_id as string | undefined;
+    setRecentRerouteRouteIds({ oldId, newId });
+    setRerouteToast({
+      id: ev.event_id,
+      message: ev.reasoning || 'Autonomous reroute completed!',
+      oldRouteId: oldId,
+      newRouteId: newId,
+    });
+    setTimeout(() => setRerouteToast(null), 6500);
+    setTimeout(() => setRecentRerouteRouteIds(null), 7000);
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
       const data = await api.getDashboard();
       setState(data);
       setError(null);
+      const rerouteEv = data.events.find((e) => e.event_type === 'REROUTE_COMPLETED');
+      if (rerouteEv && (data.simulation.status === 'RUNNING' || data.simulation.current_phase === 'REPLAN')) {
+        triggerRerouteNotification(rerouteEv);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load dashboard state');
     }
-  }, []);
+  }, [triggerRerouteNotification]);
 
   useEffect(() => {
     unmountedRef.current = false;
     refresh();
+
+    // In serverless deployments (no WS_URL), poll REST cleanly every 1.8s
+    if (!WS_URL) {
+      setWsStatus('POLLING');
+      const pollId = window.setInterval(() => {
+        if (!unmountedRef.current) refresh();
+      }, 1800);
+      return () => {
+        unmountedRef.current = true;
+        clearInterval(pollId);
+      };
+    }
 
     const connect = () => {
       if (unmountedRef.current) return;
@@ -65,7 +98,6 @@ export function useSwarmState() {
               if (!prev) return prev;
               const nextEvents = [ev, ...prev.events.filter((e) => e.event_id !== ev.event_id)].slice(0, 120);
 
-              // Patch vehicle position & leg progress live for smooth movement
               let nextVehicles = prev.vehicles;
               let nextDeliveries = prev.deliveries;
               if (ev.event_type === 'VEHICLE_MOVED') {
@@ -98,17 +130,7 @@ export function useSwarmState() {
             });
 
             if (ev.event_type === 'REROUTE_COMPLETED') {
-              const oldId = ev.payload.old_route_id as string | undefined;
-              const newId = ev.payload.new_route_id as string | undefined;
-              setRecentRerouteRouteIds({ oldId, newId });
-              setRerouteToast({
-                id: ev.event_id,
-                message: ev.reasoning || 'Autonomous reroute completed!',
-                oldRouteId: oldId,
-                newRouteId: newId,
-              });
-              setTimeout(() => setRerouteToast(null), 6500);
-              setTimeout(() => setRecentRerouteRouteIds(null), 7000);
+              triggerRerouteNotification(ev);
               refresh();
             } else if (
               ev.event_type === 'DELIVERY_COMPLETED' ||
@@ -144,7 +166,7 @@ export function useSwarmState() {
       if (timerRef.current) clearTimeout(timerRef.current);
       if (wsRef.current) wsRef.current.close();
     };
-  }, [refresh]);
+  }, [refresh, triggerRerouteNotification]);
 
   return {
     state,

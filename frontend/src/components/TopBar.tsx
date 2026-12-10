@@ -81,13 +81,19 @@ export function TopBar({
             className={`px-2 py-0.5 rounded text-[11px] font-mono border flex items-center gap-1 ${
               wsStatus === 'CONNECTED'
                 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                : wsStatus === 'POLLING'
+                ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40'
                 : wsStatus === 'CONNECTING'
                 ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
                 : 'bg-red-500/15 text-red-300 border-red-500/40'
             }`}
           >
-            {wsStatus === 'CONNECTED' ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-            WS: {wsStatus}
+            {wsStatus === 'CONNECTED' || wsStatus === 'POLLING' ? (
+              <Wifi className="w-3 h-3" />
+            ) : (
+              <WifiOff className="w-3 h-3" />
+            )}
+            {wsStatus === 'POLLING' ? 'LIVE SYNC' : `WS: ${wsStatus}`}
           </span>
         </div>
       </div>
